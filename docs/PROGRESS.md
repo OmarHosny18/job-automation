@@ -30,7 +30,7 @@
 | Phase 4 Gmail draft/approve/send | 🟡 built + offline-tested; no real Google sign-in/send yet (needs user's Google client + `.env`) |
 | UI redesign | ✅ (job list, sources, how-it-works, settings tabs, job page) |
 | Phase 5 reply detection + follow-ups | ❌ |
-- Git: **not a repo** — nothing committed yet.
+- Git: repo on `main`, initial commit `55280fc` (all phases 1–4 + UI). No remote, nothing pushed. Branch per feature from here.
 - Checks (2026-12-12): `npm run check` ✅, `npx tsx scripts/check-phase2.ts` ✅, `npx tsx scripts/check-phase4.ts` ✅, `npx tsc --noEmit` ✅, `npx next build` ✅.
 - Run: `docker compose up -d` → `npm run dev` → http://localhost:3001.
 
@@ -51,7 +51,7 @@
 ## 5. Next up
 1. **User:** fill `.env` (`JSEARCH_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENC_KEY`, `CV_PATH`), restart dev server; fill Settings → profile.
 2. **User:** Google Cloud project → enable Gmail API → consent screen External/Testing, self as test user, scopes `gmail.send` + `gmail.metadata` → OAuth client "Web application", redirect `http://localhost:3001/api/google/callback`. Then Connect Gmail on a job page and send a test email to own address.
-3. `git init` + first commit (branch per feature after that).
+3. Merge `chore/memory-update` into `main` (docs only).
 4. Verify live: JSearch in-app fetch, Remotive per-category run, real Gmail send.
 5. Phase 5 (plan first): reply detection via `gmail.metadata` (`users.threads.get` with `format=metadata` on `emails.gmail_thread_id`) → mark job "replied"; follow-up reminder N days after "applied" with no reply.
 6. Cleanups (flagged, not done): move `pollBoards`/`toDate`/`isHttp` from `greenhouse.ts` to `lib/util.ts`; JSearch run without key still counts toward its daily limit; consider "vice president"/"VP" in title rule (user can add via Settings); prune `data/companies.json`; consider dropping Arbeitnow; add ESLint (not set up; Next 16 has no `next lint`); Next 16 auto-generates `AGENTS.md` (can disable in next.config).
@@ -79,5 +79,6 @@
 - Another project's containers (`fproject-postgres-db-v2` on 5432, redis on 6379) auto-start with Docker — leave them.
 
 ## 9. Session log
-- 2026-12-12 (parent + 3 side sessions: phase2-sources, ui-redesign, phase4-email) — Built phases 1–4 and the UI redesign; tightened rules from real data (manager titles, year ranges, title bonus, JSearch rotation). Everything verified by checks/build/browser except live JSearch and Gmail. No git repo, no commit. Stopped with user to-do: `.env` + Google setup + profile.
+- 2026-12-12 — `git init` on `main`, initial commit `55280fc` (secrets/personal-data scan clean); close-step: all checks + build pass; memory docs refreshed on branch `chore/memory-update`. Next: user's `.env` + Google setup, then live tests and phase 5.
+- 2026-12-12 (parent + 3 side sessions: phase2-sources, ui-redesign, phase4-email) — Built phases 1–4 and the UI redesign; tightened rules from real data (manager titles, year ranges, title bonus, JSearch rotation). Everything verified by checks/build/browser except live JSearch and Gmail. Stopped with user to-do: `.env` + Google setup + profile.
 - 2026-12-12 (earlier) — Gathered CV/portfolio, verified source + Gmail docs, agreed plan and matching rules, created memory system.
