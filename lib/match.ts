@@ -6,10 +6,9 @@ import type { Job } from "./types";
 const SENIOR_TITLE = /\b(senior|sr|lead|staff|principal|manager|director|head of|architect|intern|internship)\b/i;
 const BAD_JOB_TYPE = /part[\s_-]?time|teilzeit|\bintern(ship)?\b|praktikum|werkstudent|working student|\bstudent\b|executive|director|teamleitung|geschäftsleitung|mid-senior/i;
 
-// Title is a helper, not the decider (user decision 2026-12-12): relevant title = +3;
-// clearly unrelated title is dropped only when the description matches none of the skills.
+// Title is a helper, not the decider (user decisions 2026-12-12): relevant title = +3, and a job
+// needs at least one matching skill OR a relevant title to be kept.
 const RELEVANT_TITLE = /\b(software|back[- ]?end|full[- ]?stack|front[- ]?end|web|react|next\.?js|node(\.?js)?|python|django|go(lang)?|javascript|typescript)\s+(engineer|developer|programmer)\b|\b(software engineer|developer|programmer)\b|\b(application|technical|it|systems?|production)\s+support\b|\bsupport engineer\b/i;
-const UNRELATED_TITLE = /\b(sales|account (executive|manager)|marketing|designer|recruit(er|ing)|talent|legal|counsel|lawyer|attorney|human resources|hr|finance|accountant|psychiatrist|nurse|physician|doctor|teacher|copywriter|content|seo|customer success|business development|fellow)\b/i;
 
 const JUNIOR =/\b(junior|jr|entry[- ]level|freshers?|fresh grad(uate)?s?|new grads?|recent grad(uate)?s?|graduate program(me)?|trainee|early[- ]career|no experience)\b|حديثي التخرج/i;
 
@@ -57,17 +56,8 @@ function writtenInForeignLanguage(text: string): boolean {
   return ["de", "fr"].some((l) => counts[l] > 10 && counts[l] > counts.en);
 }
 
-const EGYPT = /egypt|cairo|giza|alexandria|new capital|smart village|6th of october|maadi|nasr city|heliopolis|مصر|القاهرة|الجيزة/i;
-const REMOTE_OK = /worldwide|anywhere|global|international|emea|mena|middle east|africa|any location|all locations/i;
-const REGIONS = "us|u\\.s\\.?|usa|united states|america|canada|uk|u\\.k\\.|united kingdom|eu|europe|european union|germany|latam|latin america|apac|australia|india";
-const REGION_LOCK = new RegExp(
-  `\\b(?:${REGIONS})[- ](?:only|based only)\\b` +
-    `|\\bmust (?:be )?(?:based|located|resid(?:e|ing)|living) in (?:the )?(?:${REGIONS})\\b` +
-    `|\\b(?:authori[sz]ed|eligible|eligibility|right) to work in (?:the )?(?:${REGIONS})\\b` +
-    `|\\bonly (?:open to |accepting )?(?:candidates|applicants|residents) (?:based |located )?in (?:the )?(?:${REGIONS})\\b` +
-    `|\\b(?:${REGIONS}) (?:citizens?|residents?) only\\b`,
-  "i",
-);
+// Egypt only (user decision 2026-12-12): onsite/hybrid in Egypt, or remote with an Egypt location.
+const EGYPT = /egypt|cairo|giza|alexandria|new capital|smart village|6th of october|maadi|nasr city|heliopolis|مصر|القاهرة|الجيزة|الإسكندرية/i;
 
 export const SKILLS: [string, RegExp][] = [
   ["Go", /\bgolang\b|\bgo (?:developer|engineer|backend)\b|[(,/]\s*go\s*[),/]/i],
@@ -132,17 +122,10 @@ export function evaluate(job: Job, { rules = DEFAULT_RULES, now = new Date() }: 
   if (years !== null && years > rules.maxYears) return { keep: false, reason: `asks for ${years} years` };
   if (LANG_REQUIRED.test(text) || writtenInForeignLanguage(job.description)) return { keep: false, reason: "foreign language required" };
 
-  const inEgypt = EGYPT.test(`${job.location} ${job.title}`);
-  if (!inEgypt) {
-    const remote = job.remote || /remote/i.test(`${job.location} ${job.title}`);
-    if (!remote) return { keep: false, reason: "onsite outside Egypt" };
-    const loc = job.location.replace(/remote|[()\-–,/|]/gi, " ").trim();
-    if (loc && !REMOTE_OK.test(loc)) return { keep: false, reason: `remote limited to ${job.location}` };
-    if (REGION_LOCK.test(text)) return { keep: false, reason: "region-locked remote" };
-  }
+  if (!EGYPT.test(`${job.location} ${job.title}`)) return { keep: false, reason: "not in Egypt" };
 
   const scored = scoreJob(job, rules, years);
-  if (scored.skills.length === 0 && UNRELATED_TITLE.test(job.title)) return { keep: false, reason: "unrelated title, no matching skills" };
+  if (scored.skills.length === 0 && !RELEVANT_TITLE.test(job.title)) return { keep: false, reason: "no matching skills, not a dev/support title" };
   return { keep: true, ...scored };
 }
 

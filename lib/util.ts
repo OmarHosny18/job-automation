@@ -28,5 +28,10 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-export const extractEmail = (text: string): string | undefined =>
+// Sources (e.g. JSearch) send short fields with HTML codes like "&#8211;": decode them like descriptions.
+export const cleanJob = <T extends { title: string; company: string; location: string }>(j: T): T => ({
+  ...j, title: htmlToText(j.title), company: htmlToText(j.company), location: htmlToText(j.location),
+});
+
+export const extractEmail =(text: string): string | undefined =>
   text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];

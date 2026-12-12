@@ -2,8 +2,8 @@ import type { SourceInfo } from "./sources-panel";
 import { TimeAgo } from "./time-ago";
 
 const GROUPS = [
-  { title: "Job boards", note: "Big shared feeds. Free APIs, so each has a daily cap.", names: ["remotive", "arbeitnow", "jsearch"] },
-  { title: "Company career pages", note: "Read straight from the hiring systems of the companies in data/companies.json.", names: ["greenhouse", "lever", "ashby"] },
+  { title: "Job search", note: "Google for Jobs in Egypt: Wuzzuf, LinkedIn Egypt, Tanqeeb and more. Free API, so it has a daily cap.", names: ["jsearch"] },
+  { title: "Company career pages", note: "Companies with an office in Egypt, read straight from their hiring systems (data/companies.json).", names: ["greenhouse", "lever", "ashby"] },
 ];
 
 const limitText = (n: number | null) => (n === null ? "No limit" : n === 1 ? "1 fetch a day" : `Up to ${n} fetches a day`);

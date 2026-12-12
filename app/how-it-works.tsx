@@ -8,11 +8,10 @@ const dropped = (r: Settings["rules"]) => [
   "Title says senior, lead, staff, principal, manager, director, architect or intern.",
   ...(r.extraTitleExclusions.length ? [`Title contains one of your extra words: ${r.extraTitleExclusions.join(", ")}.`] : []),
   "Part-time, internship or student job.",
-  "Title is clearly another field (sales, designer, recruiter, legal, HR, marketing, finance, content, SEO…) and the post mentions none of your skills.",
+  "The post mentions none of your skills and the title isn't a role you want (developer, software engineer, support…).",
   `Asks for more than ${r.maxYears} ${r.maxYears === 1 ? "year" : "years"} of experience (a range counts by its top, so “${r.maxYears}–${r.maxYears + 2} years” is dropped).`,
   "Needs German, French or another language besides English and Arabic, or is written in one.",
-  "On-site outside Egypt.",
-  "Remote, but only for one region (US-only, must live in the EU, and so on).",
+  "Not in Egypt: the job has to be in Egypt (Cairo, Giza, Alexandria…), on-site, hybrid or remote with an Egypt location.",
 ];
 
 export function HowItWorks({ rules }: { rules: Settings["rules"] }) {

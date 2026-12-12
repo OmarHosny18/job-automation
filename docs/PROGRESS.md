@@ -19,6 +19,10 @@
 - JSearch: one title per run, rotating (software engineer → backend developer → full stack developer → frontend developer → application support engineer); no `job_requirements` filter for Cairo · live tests: OR queries return fewer jobs; the filter returns 0 for Egypt.
 - Pasted jobs are always saved (rules only warn). Re-score never deletes.
 - App port fixed at **3001** (3000 is used by another local app; OAuth redirect depends on it). Postgres host port **5433** (5432 used by another project's container).
+- 2026-12-12 (later) · **Egypt only**: keep jobs in Egypt (on-site/hybrid, or remote with an Egypt location); worldwide/EMEA remote dropped · user: "make sure all jobs are in Egypt". Replaces the earlier remote-worldwide rule.
+- 2026-12-12 · Non-Egypt sources turned off: Remotive + Arbeitnow removed, `data/companies.json` keeps only the 5 Egypt companies (Greenhouse not registered: no Egypt company uses it).
+- 2026-12-12 · JSearch: 2 Egypt queries per run with different rotating titles (`<A> jobs in Cairo, Egypt` + `<B> jobs in Egypt`) · "via linkedin/wuzzuf" returned 0 for Egypt; plain Egypt queries already include Wuzzuf/LinkedIn Egypt.
+- 2026-12-12 · Drop jobs with 0 matching skills unless the title is a dev/support role (replaces the unrelated-title list). Titles/company/location are HTML-decoded (`cleanJob`).
 - Work split across parallel sessions with strict file ownership; email template editor lives in Settings (tab); job page links to it.
 - Gmail sender = user's **personal Gmail**. Google Cloud project `<project-id>` (no organization), consent screen External + **Testing** (never publish: restricted scope), user is the only test user.
 - 2026-12-12 · Phase 5: reply check by rail "Check replies" button + automatically when a job page opens (≤ once/10 min per thread); a reply = thread message without SENT/DRAFT label (bounces ignored); job → Replied only from Applied. Follow-up = built-in text edited per draft, same Gmail thread, no CV; reminder after N days (Settings, default 7).
@@ -62,7 +66,7 @@
 **Verified facts (2026-12-12):**
 - Remotive: `GET https://remotive.com/api/remote-jobs?category=<slug>`, no key; free API returns only ~12 jobs/request (12 total unfiltered); ≤4 requests/day advised, >2/min blocked; jobs delayed 24h; must link to Remotive URL + credit Remotive. Slugs used: software-development, information-technology, devops.
 - Arbeitnow: `GET https://www.arbeitnow.com/api/job-board-api`, no key, 300/page via `links.next`, mostly German jobs; commercial use needs a fee.
-- JSearch (OpenWeb Ninja on RapidAPI, Basic plan): `GET https://jsearch.p.rapidapi.com/search`, headers `X-RapidAPI-Key`, `X-RapidAPI-Host: jsearch.p.rapidapi.com`. **200 requests/month hard limit**, 1 page (≤10 jobs) = 1 request. Must set `country=eg` for Egypt. Egypt results often lack city/date/type. No email field. Quota after tests: 195/200 (resets ~2027-01-12).
+- JSearch (OpenWeb Ninja on RapidAPI, Basic plan, API v5): `GET https://jsearch.p.rapidapi.com/search-v2` (`/search` returns 404 since 2026-12-12), headers `X-RapidAPI-Key`, `X-RapidAPI-Host: jsearch.p.rapidapi.com`. **200 requests/month hard limit**, 1 page (≤10 jobs) = 1 request. Must set `country=eg` for Egypt. Egypt results often lack city/date/type. No email field. Quota after tests: 188/200 (resets ~2027-01-12).
 - Greenhouse `boards-api.greenhouse.io/v1/boards/{id}/jobs?content=true` (content double-encoded); Lever `api.lever.co/v0/postings/{site}?mode=json` (ids case-sensitive, EU host not added); Ashby `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true`.
 - Gmail: `gmail.send` sensitive; `gmail.metadata` restricted (fine for personal app with self as test user); `users.getProfile` needs `gmail.metadata`. Live: consent → callback → token exchange → getProfile → `messages.send` with JSON `raw` all worked (47 KB CV).
 

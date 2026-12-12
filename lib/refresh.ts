@@ -3,6 +3,7 @@ import { compileRules, dedupeHash, evaluate, scoreJob, type Rules } from "./matc
 import { getSettings } from "./settings";
 import { SOURCES } from "./sources";
 import type { Job, Source } from "./types";
+import { cleanJob } from "./util";
 
 export type RunResult = { source: string; status: "ok" | "failed" | "limit"; fetched: number; kept: number };
 
@@ -27,7 +28,7 @@ async function runSource(source: Source, rules: Rules, maxRunsPerDay?: number): 
   }
 
   try {
-    const jobs = await source.fetch();
+    const jobs = (await source.fetch()).map(cleanJob);
     const rows = jobs.flatMap((job) => {
       const v = evaluate(job, { rules });
       return v.keep ? [toRow(job, v)] : [];

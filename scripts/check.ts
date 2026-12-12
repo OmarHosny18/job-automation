@@ -2,14 +2,12 @@
 import assert from "node:assert/strict";
 import { compileRules, DEFAULT_RULES_INPUT, dedupeHash, evaluate, requiredYears } from "../lib/match";
 import { parseProfile, parseRules } from "../lib/settings-form";
-import { mapArbeitnowJob } from "../lib/sources/arbeitnow";
-import { mapRemotiveJob } from "../lib/sources/remotive";
 import type { Job } from "../lib/types";
-import { extractEmail, htmlToText } from "../lib/util";
+import { cleanJob, extractEmail, htmlToText } from "../lib/util";
 
 const now = new Date("2026-12-12T00:00:00Z");
 const job = (over: Partial<Job>): Job => ({
-  source: "test", externalId: "1", title: "Software Engineer", company: "Acme", location: "Worldwide",
+  source: "test", externalId: "1", title: "Software Engineer", company: "Acme", location: "Cairo, Egypt",
   remote: true, url: "https://example.com/job", description: "We use Node.js and PostgreSQL.", postedAt: now, ...over,
 });
 const reason = (j: Job) => { const v = evaluate(j, { now }); return v.keep ? "keep" : v.reason; };
@@ -39,14 +37,15 @@ assert.equal(reason(job({ jobType: "part_time" })), "job type: part_time");
 assert.equal(reason(job({ postedAt: new Date("2026-10-01") })), "older than 30 days");
 assert.equal(reason(job({ postedAt: null })), "keep");
 
-// location / region / language
-assert.equal(reason(job({ remote: false, location: "Berlin" })), "onsite outside Egypt");
-assert.equal(reason(job({ remote: false, location: "Cairo, Egypt" })), "keep");
-assert.equal(reason(job({ location: "USA" })), "remote limited to USA");
-assert.equal(reason(job({ description: "Remote, US only. Node.js" })), "region-locked remote");
-assert.equal(reason(job({ description: "Must be authorized to work in the United States." })), "region-locked remote");
+// location (Egypt only) / language
+assert.equal(reason(job({ remote: false, location: "Berlin" })), "not in Egypt");
+assert.equal(reason(job({ remote: true, location: "Worldwide" })), "not in Egypt"); // worldwide remote dropped
+assert.equal(reason(job({ remote: true, location: "" })), "not in Egypt");
+assert.equal(reason(job({ remote: true, location: "Remote, Egypt" })), "keep");
+assert.equal(reason(job({ remote: false, location: "Giza" })), "keep");
+assert.equal(reason(job({ location: "Sofia, Bulgaria; Cairo Office" })), "keep");
+assert.equal(reason(job({ location: "القاهرة" })), "keep");
 assert.equal(reason(job({ description: "Fluent German (C1) required. Node.js" })), "foreign language required");
-assert.equal(reason(job({ location: "Remote (Deutschland)" })), "remote limited to Remote (Deutschland)");
 
 // score: skills + junior bonus, unstated years penalty
 const junior = evaluate(job({ description: "Junior role, 0-1 years experience. Node.js, React, Docker." }), { now });
@@ -60,9 +59,11 @@ assert.equal(unstated.score, 4); // 3 skills + relevant title 3 − unstated 2
 const s = (t: string, d = "Node.js") => { const v = evaluate(job({ title: t, description: d }), { now }); return v.keep ? v.score : v.reason; };
 assert.equal(s("Backend Developer"), s("Platform Person") as number + 3);
 assert.equal(s("Application Support Engineer"), s("Platform Person") as number + 3);
-assert.equal(s("Product Designer", "Figma and user research"), "unrelated title, no matching skills");
-assert.equal(typeof s("Product Designer", "Design system in React"), "number"); // skills save it
-assert.equal(typeof s("Platform Person", "Figma only"), "number"); // neutral title is not dropped
+const NO_FIT = "no matching skills, not a dev/support title";
+assert.equal(s("Product Designer", "Figma and user research"), NO_FIT);
+assert.equal(s("Entry-Level Management - Fast-Track Leadership", "Entry level, no experience needed"), NO_FIT);
+assert.equal(typeof s("Product Designer", "Design system in React"), "number"); // a skill saves it
+assert.equal(typeof s("Junior Developer", "Figma only"), "number"); // a relevant title saves it
 
 // rules from settings
 const custom = compileRules({ ...DEFAULT_RULES_INPUT, skills: ["Kubernetes", "Node.js", "C#"], extraTitleExclusions: ["PHP"], maxYears: 3 });
@@ -89,12 +90,7 @@ assert.equal(dedupeHash({ company: "ACME Inc.", title: "Backend Engineer" }), de
 // text helpers + source mapping
 assert.equal(htmlToText("<p>Hello &amp; <b>welcome</b></p><p>&lt;script&gt;</p>"), "Hello & welcome\n<script>");
 assert.equal(extractEmail("Send CV to hr.team@acme.co.eg."), "hr.team@acme.co.eg");
-const r = mapRemotiveJob({ id: 7, url: "https://remotive.com/x", title: "Dev", company_name: "A", description: "<p>Hi</p>", publication_date: "2026-12-10T10:00:00", candidate_required_location: "Worldwide" });
-assert.equal(r?.description, "Hi");
-assert.equal(r?.location, "Worldwide");
-assert.equal(mapRemotiveJob({ id: 8, title: "No url" }), null);
-const a = mapArbeitnowJob({ slug: "s", url: "https://arbeitnow.com/s", title: "Dev", company_name: "B", description: "<p>x</p>", remote: true, job_types: ["Full Time"], location: "Berlin", created_at: 1797071458 });
-assert.equal(a?.postedAt?.getTime(), 1797071458000);
-assert.equal(mapArbeitnowJob({ slug: "s" }), null);
+assert.equal(cleanJob(job({ title: "Junior/Entry Level Coder &#8211; Remote", company: "A &amp; B" })).title, "Junior/Entry Level Coder – Remote");
+assert.equal(cleanJob(job({ company: "A &amp; B" })).company, "A & B");
 
 console.log("check.ts: all assertions passed");

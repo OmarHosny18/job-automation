@@ -3,21 +3,24 @@ import { extractEmail, fetchJson } from "../util";
 import { isHttp, toDate } from "./greenhouse";
 
 // JSearch (RapidAPI). Free plan: 200 requests/MONTH, 1 page (<= 10 jobs) = 1 request; this fetch uses exactly 2.
-const BASE = "https://jsearch.p.rapidapi.com/search";
+// API v5 (2026-12-12): `/search` now returns 404 "Endpoint '/search' does not exist"; `/search-v2` has the same params and data.jobs shape.
+const BASE = "https://jsearch.p.rapidapi.com/search-v2";
 const COMMON = { num_pages: "1", date_posted: "month", employment_types: "FULLTIME,CONTRACTOR" };
 
-// Live tests 2026-12-12: "A OR B OR C" queries return far fewer jobs (2 vs 10), and
-// job_requirements=under_3_years_experience returns 0 for Egypt — so rotate one title per run and
-// leave experience to lib/match.ts. 🔍 job_requirements is kept for the remote query (not tested).
+// Egypt only (user decisions 2026-12-12). Live tests that day: "A OR B OR C" queries return fewer jobs
+// (2 vs 10); job_requirements=under_3_years_experience returns 0 for Egypt; "… via linkedin" / "via wuzzuf"
+// return 0 for Egypt. Plain Egypt queries already include Wuzzuf, LinkedIn Egypt, Tanqeeb and others,
+// and date_posted/employment_types don't reduce them. So: 2 Egypt queries with different titles.
 export const TITLES = ["software engineer", "backend developer", "full stack developer", "frontend developer", "application support engineer"];
 
 // ponytail: rotates by the hour, so runs in different hours search different titles; a counter in
 // source_runs would rotate exactly, add it if titles repeat too often.
 export function queriesFor(now = new Date()): { params: Record<string, string>; fallbackLocation: string }[] {
-  const title = TITLES[Math.floor(now.getTime() / 3_600_000) % TITLES.length];
+  const i = Math.floor(now.getTime() / 3_600_000);
+  const [cairoTitle, egyptTitle] = [TITLES[i % TITLES.length], TITLES[(i + 1) % TITLES.length]];
   return [
-    { params: { query: `${title} jobs in Cairo, Egypt`, country: "eg" }, fallbackLocation: "Egypt" },
-    { params: { query: `remote ${title}`, work_from_home: "true", job_requirements: "under_3_years_experience,no_experience" }, fallbackLocation: "" },
+    { params: { query: `${cairoTitle} jobs in Cairo, Egypt`, country: "eg" }, fallbackLocation: "Cairo, Egypt" },
+    { params: { query: `${egyptTitle} jobs in Egypt`, country: "eg" }, fallbackLocation: "Egypt" },
   ];
 }
 
