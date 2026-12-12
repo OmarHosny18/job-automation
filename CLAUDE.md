@@ -22,7 +22,7 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 - `app/page.tsx` — job list: rail (Settings link, fetch + source status, filters), tabs Jobs/Sources/How matching works; `job-row.tsx`, `job-status.tsx`, `score-why.tsx`, `paste-form.tsx`, `how-it-works.tsx`, `sources-*.tsx`
 - `app/actions.ts` — refresh, addPastedJob, setStatus, rescore
 - `app/settings/` — tabs rules (chips editor) · profile · email template
-- `app/jobs/[id]/` — job detail, draft editor, confirm-before-send, template editor; `app/api/google/{start,callback}` — Gmail OAuth
+- `app/jobs/[id]/` — job detail, draft editor, confirm-before-send (template edited in Settings); `app/api/google/{start,callback}` — Gmail OAuth
 - `lib/types.ts` — shared `Job`/`Source` contract · `lib/util.ts` fetchJson/htmlToText/extractEmail
 - `lib/match.ts` — filter + score; `compileRules()` turns settings into rules
 - `lib/refresh.ts` — runs sources in parallel with daily limits, saves kept jobs, `rescoreAll()`

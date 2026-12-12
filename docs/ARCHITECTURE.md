@@ -56,7 +56,7 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 ## 7. UI & actions
 - `/` (`app/page.tsx`): left rail (brand, Settings link, Fetch button + per-source status, filters: search, source, min score [default from settings], status [default: not rejected]); tabs Jobs / Sources / How matching works (`?view=`). Job rows (`job-row.tsx`): score + meter, facts, `ScoreWhy`, skill chips, description, status menu (`job-status.tsx`, saves on change via `setStatus`), Draft/View email link, "via <source>" link.
 - `/settings` (`app/settings/`): tabs `?section=` rules (chips editor `chips-input.tsx`, submits comma list) · profile · email (TemplateEditor from `app/jobs/[id]/forms.tsx`).
-- `/jobs/[id]`: job detail, Gmail status/Connect/Reconnect, draft editor, confirm step, send history, template editor.
+- `/jobs/[id]`: job detail, Gmail status/Connect/Reconnect, draft editor, confirm step, send history; links to `/settings?section=email` for the template (the editor itself lives only in Settings).
 - Server actions: `app/actions.ts` (refresh, addPastedJob, setStatus, rescore), `app/settings/actions.ts` (saveRules, saveProfile), `app/jobs/[id]/actions.ts` (saveTemplate, saveDraft, sendDraft).
 - Job text is untrusted: rendered as text with `dir="auto"`; hrefs pass `safeHref` (http/https only) with `rel="noopener noreferrer"`.
 
