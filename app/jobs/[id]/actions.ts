@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { buildMime, canSend, cvInfo, dailyCap, isValidEmail } from "@/lib/email";
-import { accessToken, decrypt, gmailConfig, sendRaw } from "@/lib/gmail";
+import { accessToken, decrypt, getThread, gmailConfig, replyHeaders, sendRaw } from "@/lib/gmail";
 import { getSettings, saveSettingsSection } from "@/lib/settings";
 
 export type FormState = { ok: boolean; message: string } | null;
@@ -34,6 +34,7 @@ export async function saveTemplate(_prev: FormState, form: FormData): Promise<Fo
 }
 
 // intent=save keeps the draft; intent=review also checks it is sendable and opens the confirm step.
+// kind=followup drafts go into the thread of the job's latest sent email (thread id taken from the DB, never the form).
 export async function saveDraft(_prev: DraftState, form: FormData): Promise<DraftState> {
   const jobId = field(form, "jobId");
   const draftId = field(form, "draftId");
@@ -41,6 +42,7 @@ export async function saveDraft(_prev: DraftState, form: FormData): Promise<Draf
   const subject = field(form, "subject");
   const body = field(form, "body");
   const review = form.get("intent") === "review";
+  const followup = form.get("kind") === "followup";
   if (!isId(jobId) || (draftId && !isId(draftId))) return { ok: false, message: "Invalid request." };
 
   const problem = checkMessage(subject, body) ?? (to && !isValidEmail(to) ? "That email address doesn't look valid." : null);
@@ -51,7 +53,13 @@ export async function saveDraft(_prev: DraftState, form: FormData): Promise<Draf
     ? await sql<{ id: string }[]>`
         UPDATE emails SET to_email = ${to}, subject = ${subject}, body = ${body}
         WHERE id = ${draftId} AND job_id = ${jobId} AND status = 'draft' RETURNING id`
-    : await sql<{ id: string }[]>`
+    : followup
+      ? await sql<{ id: string }[]>`
+        INSERT INTO emails (job_id, to_email, subject, body, kind, gmail_thread_id)
+        SELECT job_id, ${to}, ${subject}, ${body}, 'followup', gmail_thread_id FROM emails
+        WHERE job_id = ${jobId} AND status = 'sent' AND gmail_thread_id IS NOT NULL
+        ORDER BY sent_at DESC LIMIT 1 RETURNING id`
+      : await sql<{ id: string }[]>`
         INSERT INTO emails (job_id, to_email, subject, body)
         SELECT id, ${to}, ${subject}, ${body} FROM jobs WHERE id = ${jobId} RETURNING id`;
   if (!row) return { ok: false, message: "This draft was already sent or no longer exists. Reload the page." };
@@ -63,21 +71,24 @@ export async function saveDraft(_prev: DraftState, form: FormData): Promise<Draf
 }
 
 // Only ever called from the confirm step's "Send now" button. Never retries.
+// Application emails carry the CV; follow-ups don't and are sent as a reply in the original thread.
 export async function sendDraft(_prev: FormState, form: FormData): Promise<FormState> {
   const draftId = field(form, "draftId");
   if (!isId(draftId)) return { ok: false, message: "Invalid request." };
   if (!gmailConfig()) return { ok: false, message: "Gmail is not configured in .env." };
-  const cv = await cvInfo();
-  if ("error" in cv) return { ok: false, message: cv.error };
   const [auth] = await sql<{ email: string; refresh_token_enc: string }[]>`SELECT email, refresh_token_enc FROM google_auth WHERE id = 1`;
   if (!auth) return { ok: false, message: "Connect Gmail first." };
-  const [cvData, { profile }] = await Promise.all([readFile(cv.path), getSettings()]);
+  const { profile } = await getSettings();
 
   const result = await sql.begin(async (tx): Promise<FormState & { jobId?: string }> => {
     await tx`SELECT pg_advisory_xact_lock(4004)`; // one send at a time, so the daily cap count is exact
-    const [d] = await tx<{ job_id: string; to_email: string; subject: string; body: string }[]>`
-      SELECT job_id, to_email, subject, body FROM emails WHERE id = ${draftId} AND status = 'draft' FOR UPDATE`;
+    const [d] = await tx<{ job_id: string; to_email: string; subject: string; body: string; kind: string; gmail_thread_id: string | null }[]>`
+      SELECT job_id, to_email, subject, body, kind, gmail_thread_id FROM emails WHERE id = ${draftId} AND status = 'draft' FOR UPDATE`;
     if (!d) return { ok: false, message: "This draft was already sent or no longer exists." };
+    const thread = d.kind === "followup" ? d.gmail_thread_id : null;
+    if (d.kind === "followup" && !thread) return { ok: false, message: "The original email's Gmail thread is missing." };
+    const cv = thread ? null : await cvInfo();
+    if (cv && "error" in cv) return { ok: false, message: cv.error };
     if (!isValidEmail(d.to_email)) return { ok: false, message: "The recipient address is not valid." };
     const problem = checkMessage(d.subject, d.body);
     if (problem) return { ok: false, message: problem };
@@ -87,12 +98,14 @@ export async function sendDraft(_prev: FormState, form: FormData): Promise<FormS
 
     let sent;
     try {
+      const token = await accessToken(decrypt(auth.refresh_token_enc));
       const raw = buildMime({
         from: { name: profile.name, email: auth.email },
         to: d.to_email, subject: d.subject, body: d.body,
-        attachment: { filename: cv.filename, data: cvData },
+        ...(cv ? { attachment: { filename: cv.filename, data: await readFile(cv.path) } } : {}),
+        ...(thread ? replyHeaders(await getThread(token, thread)) : {}),
       });
-      sent = await sendRaw(await accessToken(decrypt(auth.refresh_token_enc)), raw);
+      sent = await sendRaw(token, raw, thread ?? undefined);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       console.error("[gmail] send failed:", msg || "unknown error");
@@ -103,6 +116,7 @@ export async function sendDraft(_prev: FormState, form: FormData): Promise<FormS
     }
     await tx`UPDATE emails SET status = 'sent', sent_at = now(), error = NULL,
       gmail_message_id = ${sent.id}, gmail_thread_id = ${sent.threadId} WHERE id = ${draftId}`;
+    if (thread) return { ok: true, message: `Follow-up sent to ${d.to_email} in the same thread.`, jobId: d.job_id };
     await tx`UPDATE jobs SET status = 'applied' WHERE id = ${d.job_id}`;
     return { ok: true, message: `Sent to ${d.to_email}. Job marked as applied.`, jobId: d.job_id };
   });

@@ -21,6 +21,7 @@
 - App port fixed at **3001** (3000 is used by another local app; OAuth redirect depends on it). Postgres host port **5433** (5432 used by another project's container).
 - Work split across parallel sessions with strict file ownership; email template editor lives in Settings (tab); job page links to it.
 - Gmail sender = user's **personal Gmail**. Google Cloud project `<project-id>` (no organization), consent screen External + **Testing** (never publish: restricted scope), user is the only test user.
+- 2026-12-12 · Phase 5: reply check by rail "Check replies" button + automatically when a job page opens (≤ once/10 min per thread); a reply = thread message without SENT/DRAFT label (bounces ignored); job → Replied only from Applied. Follow-up = built-in text edited per draft, same Gmail thread, no CV; reminder after N days (Settings, default 7).
 
 ## 2. Snapshot
 | Area | Status |
@@ -30,9 +31,9 @@
 | Phase 3 status + settings | ✅ |
 | Phase 4 Gmail draft/approve/send | ✅ live-verified 2026-12-12 (connect + real send with CV received) |
 | UI redesign | ✅ (job list, sources, how-it-works, settings tabs, job page) |
-| Phase 5 reply detection + follow-ups | ❌ |
+| Phase 5 reply detection + follow-ups | ✅ live-verified 2026-12-12 (in-thread follow-up sent; reply from recipient account detected → Replied) |
 - Git: repo on `main`, initial commit `55280fc` (all phases 1–4 + UI). No remote, nothing pushed. Branch per feature from here.
-- Checks (2026-12-12): `npm run check` ✅, `npx tsx scripts/check-phase2.ts` ✅, `npx tsx scripts/check-phase4.ts` ✅, `npx tsc --noEmit` ✅, `npx next build` ✅.
+- Checks (2026-12-12): `npm run check` ✅, `npx tsx scripts/check-phase2.ts` ✅, `npx tsx scripts/check-phase4.ts` ✅, `npx tsx scripts/check-phase5.ts` ✅, `npx tsc --noEmit` ✅, `npx next build` ✅.
 - Run: `docker compose up -d` → `npm run dev` → http://localhost:3001.
 
 ## 3. Feature status
@@ -46,15 +47,16 @@
 - **Status tracking:** ✅ status menu per job (saves on change), status filter (default hides rejected). Tested in browser.
 - **Settings:** ✅ rules (chips editor), profile, email template tabs; save + re-score tested in browser. Profile still empty.
 - **Email (phase 4):** ✅ Gmail connected (encrypted refresh token in `google_auth`); real send from job page with CV attachment received in inbox; emails rows get `gmail_message_id`/`gmail_thread_id`. Offline checks cover template/MIME/encryption/cap.
+- **Replies + follow-ups (phase 5):** ✅ "Check replies" (rail) + auto check on job page; Follow up badge/filter after N days; follow-up draft → confirm → send in the same thread. Limits: a reply in a new thread isn't detected; jobs applied on the posting (no email) get no reminder.
 - 🔍 Google "Testing" mode 7-day refresh-token expiry: not confirmed in docs (Reconnect button exists).
 - 🔍 Gmail JSON `raw` send size limit undocumented (5 MB CV ≈ 9 MB encoded; upload endpoint allows 35 MB).
 
 ## 5. Next up
 1. **User:** fill Settings → profile (still empty → emails lack name/links); add `JSEARCH_API_KEY` to `.env`.
 2. Verify live: JSearch in-app fetch, Remotive per-category run.
-3. Commit the phase-4 docs update (not committed yet; branch per feature).
+3. ✅ Phase-4 docs merged into `main`; phase 5 committed on `feat/phase5-replies` (not merged yet).
 4. Optional (offered, not approved): warn in draft editor on likely address typos (`gmai.com`, `gmial.com`…).
-5. Phase 5 (plan first): reply detection via `gmail.metadata` (`users.threads.get` with `format=metadata` on `emails.gmail_thread_id`) → mark job "replied"; follow-up reminder N days after "applied" with no reply.
+5. ✅ Phase 5 done (see Snapshot). Next: merge `feat/phase5-replies` into `main` when the user agrees.
 6. Cleanups (flagged, not done): move `pollBoards`/`toDate`/`isHttp` from `greenhouse.ts` to `lib/util.ts`; JSearch run without key still counts toward its daily limit; consider "vice president"/"VP" in title rule (user can add via Settings); prune `data/companies.json`; consider dropping Arbeitnow; add ESLint (not set up; Next 16 has no `next lint`); Next 16 auto-generates `AGENTS.md` (can disable in next.config).
 
 **Verified facts (2026-12-12):**
@@ -81,6 +83,7 @@
 - Another project's containers (`fproject-postgres-db-v2` on 5432, redis on 6379) auto-start with Docker — leave them.
 
 ## 9. Session log
+- 2026-12-12 (phase5 session) — Built phase 5 on `feat/phase5-replies` (plan approved: button + job-page check, default follow-up text, no CV); docs verified for threads.get/send-in-thread; all checks + build + browser + live Gmail test pass. Stop: phase 5 ✅ committed, not merged.
 - 2026-12-12 (phase4-email session) — Finished phase 4 live: filled `.env` Gmail block, guided Google Cloud setup (project `<project-id>`, Gmail API, consent screen + scopes + test user, Web OAuth client), connected Gmail, real send received. No code changes; docs updated, not committed. Stop: phase 4 ✅; next profile + phase 5 plan.
 - 2026-12-12 — `git init` on `main`, initial commit `55280fc` (secrets/personal-data scan clean); close-step: all checks + build pass; memory docs refreshed on branch `chore/memory-update`. Next: user's `.env` + Google setup, then live tests and phase 5.
 - 2026-12-12 (parent + 3 side sessions: phase2-sources, ui-redesign, phase4-email) — Built phases 1–4 and the UI redesign; tightened rules from real data (manager titles, year ranges, title bonus, JSearch rotation). Everything verified by checks/build/browser except live JSearch and Gmail. Stopped with user to-do: `.env` + Google setup + profile.

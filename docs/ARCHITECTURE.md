@@ -11,6 +11,7 @@
 | Settings | 6 |
 | UI & actions | 7 |
 | Email (Gmail) | 8 |
+| Replies + follow-ups | 8a |
 | Testing | 9 |
 | Gotchas | 10 |
 
@@ -44,8 +45,8 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 ## 5. Storage (`db/schema.sql`)
 - `jobs`: contract fields + `dedupe_hash` UNIQUE, UNIQUE(source, external_id), `score`, `skills text[]`, `years_required` (= top/largest years asked, null = unstated), `status` CHECK new|saved|applied|replied|rejected, `fetched_at`; index (status, score desc, fetched_at desc). Only kept jobs are stored (dropped jobs never saved).
 - `source_runs`: source, ran_at, ok, fetched, kept, error.
-- `settings`: single row id=1, `data jsonb` with sections `rules`, `profile`, `email`.
-- `emails`: job_id FK (ON DELETE CASCADE), to_email, subject, body, status draft|sent|failed, error, gmail ids, created_at, sent_at; partial index on sent_at where sent.
+- `settings`: single row id=1, `data jsonb` with sections `rules`, `profile`, `email`, `followup` (`days`, default 7, 1–60).
+- `emails`: job_id FK (ON DELETE CASCADE), to_email, subject, body, status draft|sent|failed, error, gmail ids, created_at, sent_at; partial index on sent_at where sent. Phase 5: `kind` apply|followup, `checked_at` (last reply check of the thread), `replied_at` (first message not sent by the user).
 - `google_auth`: single row: email, `refresh_token_enc` (AES-256-GCM, base64(iv|tag|ciphertext), key `TOKEN_ENC_KEY`).
 
 ## 6. Settings (`lib/settings.ts`, `lib/settings-form.ts`)
@@ -55,9 +56,10 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 
 ## 7. UI & actions
 - `/` (`app/page.tsx`): left rail (brand, Settings link, Fetch button + per-source status, filters: search, source, min score [default from settings], status [default: not rejected]); tabs Jobs / Sources / How matching works (`?view=`). Job rows (`job-row.tsx`): score + meter, facts, `ScoreWhy`, skill chips, description, status menu (`job-status.tsx`, saves on change via `setStatus`), Draft/View email link, "via <source>" link.
-- `/settings` (`app/settings/`): tabs `?section=` rules (chips editor `chips-input.tsx`, submits comma list) · profile · email (TemplateEditor from `app/jobs/[id]/forms.tsx`).
+- `/settings` (`app/settings/`): tabs `?section=` rules (chips editor `chips-input.tsx`, submits comma list) · profile · email (TemplateEditor from `app/jobs/[id]/forms.tsx` + `FollowupForm` days).
+- Rail "Check replies" (`replies-button.tsx` → `checkRepliesNow`) shows last check time. Status filter `followup` = follow-up due; rows get a "Follow up" badge + "Draft follow-up" link. Due = status applied and latest sent email older than `followup.days` (one SQL fragment `due` in `page.tsx`, used for column + filter).
 - `/jobs/[id]`: job detail, Gmail status/Connect/Reconnect, draft editor, confirm step, send history; links to `/settings?section=email` for the template (the editor itself lives only in Settings).
-- Server actions: `app/actions.ts` (refresh, addPastedJob, setStatus, rescore), `app/settings/actions.ts` (saveRules, saveProfile), `app/jobs/[id]/actions.ts` (saveTemplate, saveDraft, sendDraft).
+- Server actions: `app/actions.ts` (refresh, addPastedJob, setStatus, rescore, checkRepliesNow), `app/settings/actions.ts` (saveRules, saveProfile, saveFollowup), `app/jobs/[id]/actions.ts` (saveTemplate, saveDraft, sendDraft).
 - Job text is untrusted: rendered as text with `dir="auto"`; hrefs pass `safeHref` (http/https only) with `rel="noopener noreferrer"`.
 
 ## 8. Email (phase 4: `lib/email.ts`, `lib/gmail.ts`, `app/api/google/*`)
@@ -65,10 +67,16 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Template placeholders `{{title}} {{company}} {{name}} {{email}} {{phone}} {{portfolio}} {{github}} {{linkedin}}`; body lines with an empty placeholder are dropped; subject never dropped. `DEFAULT_TEMPLATE` used when settings.email is empty.
 - Send (`sendDraft`, only from the confirm step): re-checks Gmail config, CV (`CV_PATH` .pdf ≤5 MB), recipient, lengths; transaction with `pg_advisory_xact_lock(4004)` + `SELECT … FOR UPDATE` on a `draft` row; 24 h cap (`DAILY_SEND_CAP`, default 10); `buildMime` multipart with CV, RFC 2047 subject, header CR/LF stripped; on success emails→sent and job→applied; on failure emails→failed with a safe message, never retried.
 
+## 8a. Replies + follow-ups (phase 5: `lib/replies.ts`, `lib/gmail.ts`)
+- `checkReplies(jobId?)`: threads of sent emails whose job is `applied` and not checked in 10 min (max 200, 5 in parallel) → `users.threads.get?format=metadata&metadataHeaders=From&metadataHeaders=Message-ID` (40 quota units; 6,000/min/user). Token refreshed only if there is a thread to check. `checked_at` set even on failure. Triggered by the rail button and by opening `/jobs/[id]` (that job only).
+- `findReply`: first message without `SENT`/`DRAFT` label, From not mailer-daemon/postmaster → `replied_at` = its `internalDate` (ms string); job → replied only `WHERE status = 'applied'`. A reply sent from the user's own account has SENT → never counts.
+- Follow-up: once a job has a sent email, the job page drafts `kind=followup` (To = last recipient, `replySubject` = "Re: …", `FOLLOWUP_BODY`, no CV). `saveDraft` copies `gmail_thread_id` from the latest sent row (never from the form). `sendDraft` reads the thread → `replyHeaders` (Message-IDs validated `<…@…>`, last 10) → In-Reply-To/References → `messages.send` with `threadId`. Counts toward the daily cap; job status unchanged.
+
 ## 9. Testing
 - `npm run check` (`scripts/check.ts`): years rule, title/type/age/location/region/language rules, title bonus + unrelated drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail, Remotive/Arbeitnow mappers.
 - `npx tsx scripts/check-phase2.ts`: Greenhouse/Lever/Ashby/JSearch mappers on inline samples, malformed skipped, paste parser.
 - `npx tsx scripts/check-phase4.ts`: template render, header injection, email validation, MIME round-trip, encryption round-trip + tamper, cap.
+- `npx tsx scripts/check-phase5.ts`: findReply (own/draft/bounce/reply), replyHeaders (order, drafts, injected ids dropped), replySubject, follow-up MIME headers, no attachment.
 - No network in checks. Plus `npx tsc --noEmit`, `npx next build`.
 
 ## 10. Gotchas
@@ -80,4 +88,5 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Gmail connect only works at http://localhost:3001 (state cookie is per host; 127.0.0.1 fails with `?gmail=state`).
 - Google Cloud console: sign in with the Google account that owns the project (an organization account forces its organization). Test users only count after "Save" in the Audience side panel; "Access blocked … 403 access_denied" = account not in test users.
 - Next dev reloads `.env` changes without a restart.
+- Gmail returns the header as `Message-Id` (case differs) → compare header names lowercased. Live-verified 2026-12-12: follow-up landed in the same thread; reply from the recipient account detected.
 - Next 16 rewrites `tsconfig.json` (jsx `react-jsx`, `.next/dev/types`) and generates `AGENTS.md`.

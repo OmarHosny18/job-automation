@@ -29,6 +29,17 @@ Best regards,
 {{phone}}`,
 };
 
+// Follow-up text (no Settings editor; edited per draft). Same placeholders as the template.
+export const FOLLOWUP_BODY = `Hi {{company}} team,
+
+I'm following up on my application for the {{title}} role, which I sent earlier in this thread. I'm still very interested and would be glad to share anything else you need.
+
+Best regards,
+{{name}}
+{{phone}}`;
+
+export const replySubject = (s: string) => (/^re:/i.test(s.trim()) ? s.trim() : `Re: ${s.trim()}`);
+
 export function renderTemplate(tpl: string, job: { title: string; company: string }, profile: Profile): string {
   const values: Record<string, string> = { ...profile, title: job.title, company: job.company };
   const lines = tpl.split("\n");
@@ -69,16 +80,20 @@ export type MimeInput = {
   subject: string;
   body: string;
   attachment?: { filename: string; data: Buffer }; // always sent as application/pdf (only PDFs are allowed)
+  inReplyTo?: string; // follow-ups: Message-IDs from the thread (validated by replyHeaders in lib/gmail.ts)
+  references?: string;
 };
 
 // RFC 2822 multipart/mixed message → base64url (Gmail `raw`). Callers validate addresses first.
-export function buildMime({ from, to, subject, body, attachment }: MimeInput): string {
+export function buildMime({ from, to, subject, body, attachment, inReplyTo, references }: MimeInput): string {
   const boundary = `b_${randomBytes(12).toString("hex")}`;
   const name = sanitizeHeader(from.name).replace(/["\\]/g, "");
   const lines = [
     `From: ${name ? `${encodeWords(name)} ` : ""}<${sanitizeHeader(from.email)}>`,
     `To: ${sanitizeHeader(to)}`,
     `Subject: ${encodeWords(sanitizeHeader(subject))}`,
+    ...(inReplyTo ? [`In-Reply-To: ${sanitizeHeader(inReplyTo)}`] : []),
+    ...(references ? [`References: ${sanitizeHeader(references)}`] : []),
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     "",

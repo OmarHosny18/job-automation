@@ -8,6 +8,7 @@ import { SOURCE_LABEL } from "./format";
 import { HowItWorks } from "./how-it-works";
 import { JobRow, type JobRowData } from "./job-row";
 import { PasteForm } from "./paste-form";
+import { RepliesButton } from "./replies-button";
 import { SourcesPanel, type SourceInfo } from "./sources-panel";
 import { SourcesView } from "./sources-view";
 
@@ -15,7 +16,7 @@ const PAGE_SIZE = 25;
 const ABOUT: Record<string, string> = {
   remotive: "Remote-only job board. Its free API allows about 4 calls a day and each fetch uses 3, so once a day. Posts show up 24 h late.",
   arbeitnow: "European job board. Many posts are in German; those are dropped by the language rule.",
-  jsearch: `Google for Jobs search (Wuzzuf, LinkedIn and others). Each fetch searches one title, taking turns: ${TITLES.join(", ")}. It uses 2 requests (Cairo and remote) of the free 200 a month.`,
+  jsearch: `Google for Jobs in Egypt (Wuzzuf, LinkedIn Egypt, Tanqeeb…). Each fetch runs 2 searches, Cairo and all of Egypt, with different titles taking turns: ${TITLES.join(", ")}. It uses 2 of the free 200 requests a month.`,
   greenhouse: "Careers pages of the companies in data/companies.json that use Greenhouse.",
   lever: "Careers pages of the companies in data/companies.json that use Lever.",
   ashby: "Careers pages of the companies in data/companies.json that use Ashby.",
@@ -33,20 +34,23 @@ export default async function Home({ searchParams }: Props) {
   const source = param("source");
   const defaultMin = settings.rules.minScore;
   const min = param("min") === "" ? defaultMin : Number.parseInt(param("min"), 10) || 0;
-  // "" = everything except rejected; "all" = everything; otherwise one status.
-  const status = param("status") === "all" || STATUSES.includes(param("status") as Status) ? param("status") : "";
+  // "" = everything except rejected; "all" = everything; "followup" = follow-up due; otherwise one status.
+  const status = ["all", "followup", ...STATUSES].includes(param("status")) ? param("status") : "";
   const view: View = param("view") === "sources" ? "sources" : param("view") === "rules" ? "rules" : "jobs";
   const page = Math.max(1, Number.parseInt(param("page"), 10) || 1);
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
+  // Follow-up due: still "applied" and the last sent email (application or follow-up) is older than N days.
+  const due = sql`(status = 'applied' AND (SELECT max(sent_at) FROM emails e WHERE e.job_id = jobs.id AND e.status = 'sent')
+    < now() - make_interval(days => ${settings.followup.days}))`;
   const where = sql`
-    WHERE (score >= ${min} OR source = 'paste')
+    WHERE (score >= ${min} OR source = 'paste' OR ${status === "followup"})
     ${source ? sql`AND split_part(source, ':', 1) = ${source}` : sql``}
-    ${status === "" ? sql`AND status <> 'rejected'` : status === "all" ? sql`` : sql`AND status = ${status}`}
+    ${status === "" ? sql`AND status <> 'rejected'` : status === "all" ? sql`` : status === "followup" ? sql`AND ${due}` : sql`AND status = ${status}`}
     ${q ? sql`AND (title ILIKE ${like} OR company ILIKE ${like} OR description ILIKE ${like})` : sql``}`;
 
-  const [jobs, [{ total }], runs, usage] = await Promise.all([
-    sql<JobRowData[]>`SELECT * FROM jobs ${where}
+  const [jobs, [{ total }], runs, usage, [{ checked }]] = await Promise.all([
+    sql<JobRowData[]>`SELECT *, ${due} AS followup_due FROM jobs ${where}
       ORDER BY score DESC, coalesce(posted_at, fetched_at) DESC
       LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
     sql<{ total: number }[]>`SELECT count(*)::int AS total FROM jobs ${where}`,
@@ -54,6 +58,7 @@ export default async function Home({ searchParams }: Props) {
       FROM source_runs ORDER BY source, ran_at DESC`,
     sql<Usage[]>`SELECT source, count(*)::int AS used, min(ran_at) AS first
       FROM source_runs WHERE ran_at > now() - interval '24 hours' GROUP BY source`,
+    sql<{ checked: Date | null }[]>`SELECT max(checked_at) AS checked FROM emails`,
   ]);
 
   const sources: SourceInfo[] = SOURCES.map(({ source: { name }, maxRunsPerDay }) => {
@@ -81,11 +86,12 @@ export default async function Home({ searchParams }: Props) {
       <aside className="rail">
         <div className="brand">
           <h1 className="wordmark">Job Hunt</h1>
-          <p className="muted small">Junior backend and full-stack roles in Cairo or remote.</p>
+          <p className="muted small">Junior backend and full-stack roles in Egypt.</p>
           <Link href="/settings" className="btn settings-link">Settings <span className="muted small">rules · profile</span></Link>
         </div>
 
         <SourcesPanel sources={sources} />
+        <RepliesButton checked={checked?.toISOString() ?? null} days={settings.followup.days} />
 
         <form className="filters" role="search" aria-labelledby="filters-h">
           <h2 id="filters-h">Filter</h2>
@@ -96,7 +102,7 @@ export default async function Home({ searchParams }: Props) {
             <label>Source
               <select name="source" defaultValue={source}>
                 <option value="">All</option>
-                {Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {[...SOURCES.map((s) => s.source.name), "paste"].map((v) => <option key={v} value={v}>{SOURCE_LABEL[v] ?? v}</option>)}
               </select>
             </label>
             <label>Min score
@@ -107,6 +113,7 @@ export default async function Home({ searchParams }: Props) {
             <select name="status" defaultValue={status}>
               <option value="">Not rejected</option>
               {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+              <option value="followup">Follow up due</option>
               <option value="all">All, including rejected</option>
             </select>
           </label>
@@ -132,7 +139,7 @@ export default async function Home({ searchParams }: Props) {
           : (
           <div className="view">
             <p className="muted results-sub">
-              {q && <>“{q}” · </>}{source ? SOURCE_LABEL[source] ?? source : "All sources"} · {status === "" ? "not rejected" : status === "all" ? "any status" : STATUS_LABEL[status as Status]} · score {min} or higher · best fit first
+              {q && <>“{q}” · </>}{source ? SOURCE_LABEL[source] ?? source : "All sources"} · {status === "" ? "not rejected" : status === "all" ? "any status" : status === "followup" ? "follow up due" : STATUS_LABEL[status as Status]} · score {min} or higher · best fit first
             </p>
 
             <PasteForm />

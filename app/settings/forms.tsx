@@ -2,7 +2,7 @@
 
 import { useActionState, type ReactNode } from "react";
 import { rescore } from "../actions";
-import { saveProfile, saveRules } from "./actions";
+import { saveFollowup, saveProfile, saveRules } from "./actions";
 import { ChipsInput } from "./chips-input";
 import styles from "./page.module.css";
 import type { Settings } from "@/lib/settings";
@@ -96,6 +96,25 @@ export function ProfileForm({ profile }: { profile: Settings["profile"] }) {
       </Row>
       <div className={styles.footer}>
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
+        <Message state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function FollowupForm({ days }: { days: number }) {
+  const [state, action, pending] = useActionState(saveFollowup, null);
+  return (
+    <form action={action}>
+      <Row label="Follow-up reminder" htmlFor="days" hint="Applied jobs with no reply get a “Follow up” badge. The follow-up is drafted in the same Gmail thread and only sent after you confirm it.">
+        <p className={styles.sentence}>
+          Remind me after
+          <input id="days" name="days" type="number" min={1} max={60} defaultValue={days} className={styles.inlineNum} />
+          days without a reply
+        </p>
+      </Row>
+      <div className={styles.footer}>
+        <button className="btn" disabled={pending}>{pending ? "Saving…" : "Save reminder"}</button>
         <Message state={state} />
       </div>
     </form>

@@ -8,7 +8,7 @@ import { ScoreWhy } from "./score-why";
 export type JobRowData = {
   id: string; title: string; company: string; location: string; remote: boolean; url: string; description: string;
   source: string; score: number; skills: string[]; years_required: number | null; salary: string | null;
-  apply_email: string | null; posted_at: Date | null; fetched_at: Date; status: Status;
+  apply_email: string | null; posted_at: Date | null; fetched_at: Date; status: Status; followup_due: boolean;
 };
 
 const tier = (score: number) => (score >= 7 ? "high" : score >= 3 ? "mid" : "low");
@@ -35,6 +35,7 @@ export function JobRow({ job: j, index }: { job: JobRowData; index: number }) {
         </p>
 
         <ul className="facts">
+          {j.followup_due && <li className="fact warn">Follow up</li>}
           {j.remote && <li className="fact accent">Remote</li>}
           {j.years_required === null
             ? <li className="fact warn">Years not stated</li>
@@ -60,7 +61,7 @@ export function JobRow({ job: j, index }: { job: JobRowData; index: number }) {
 
       <div className="job-side">
         <JobStatus id={j.id} status={j.status} />
-        <Link href={`/jobs/${j.id}`} className="btn draft-link">{j.status === "applied" || j.status === "replied" ? "View email" : "Draft email"}</Link>
+        <Link href={`/jobs/${j.id}`} className="btn draft-link">{j.followup_due ? "Draft follow-up" : j.status === "applied" || j.status === "replied" ? "View email" : "Draft email"}</Link>
         {src === "paste"
           ? <span className="via muted">Added by you</span>
           : <a className="via" {...link}>via {SOURCE_LABEL[src] ?? src} <span aria-hidden>↗</span></a>}

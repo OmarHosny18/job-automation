@@ -15,7 +15,7 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 - `npm run db:schema` — re-apply `db/schema.sql` (idempotent; first start applies it automatically)
 - `npm run dev` — Next.js dev server on 127.0.0.1:**3001** (fixed: Google OAuth redirect URI depends on it; 3000 is taken locally)
 - `npm run check` — matching rules, settings validation, dedupe, mappers
-- `npx tsx scripts/check-phase2.ts` — source adapters, paste parser · `npx tsx scripts/check-phase4.ts` — email/MIME/encryption/cap
+- `npx tsx scripts/check-phase2.ts` — source adapters, paste parser · `npx tsx scripts/check-phase4.ts` — email/MIME/encryption/cap · `npx tsx scripts/check-phase5.ts` — reply detection, reply headers
 - `npm run typecheck` · `npm run build` (only one build at a time)
 
 ## Code map
@@ -28,7 +28,7 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 - `lib/refresh.ts` — runs sources in parallel with daily limits, saves kept jobs, `rescoreAll()`
 - `lib/settings.ts` (+ `settings-form.ts` pure validation) — single-row JSON settings, sections saved separately
 - `lib/sources/*.ts` — one adapter per source; `index.ts` registry + limits · `lib/paste.ts` pasted job → `Job`
-- `lib/email.ts` template/MIME/cap/CV · `lib/gmail.ts` OAuth, token encryption, send · `lib/status.ts` statuses
+- `lib/email.ts` template/MIME/cap/CV/follow-up text · `lib/gmail.ts` OAuth, token encryption, send, thread read, findReply/replyHeaders · `lib/replies.ts` checkReplies · `lib/status.ts` statuses
 - `db/schema.sql` · `data/companies.json` (company boards) · `scripts/` assert-based checks
 
 ## Conventions

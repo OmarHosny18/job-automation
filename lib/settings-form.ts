@@ -23,6 +23,11 @@ export function parseRules(form: FormData): Result<Settings["rules"]> {
   return { ok: true, value: { skills, extraTitleExclusions, maxYears: maxYears as number, maxAgeDays: maxAgeDays as number, minScore: minScore as number } };
 }
 
+export function parseFollowup(form: FormData): Result<Settings["followup"]> {
+  const days = int(form.get("days"), "Follow-up days", 1, 60);
+  return typeof days === "string" ? { ok: false, error: days } : { ok: true, value: { days } };
+}
+
 const URL_FIELDS = ["portfolio", "github", "linkedin"] as const;
 
 export function parseProfile(form: FormData): Result<Settings["profile"]> {

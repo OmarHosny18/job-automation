@@ -13,12 +13,14 @@ export type Settings = {
   };
   profile: { name: string; email: string; phone: string; portfolio: string; github: string; linkedin: string };
   email: { subject: string; body: string }; // phase 4 template; placeholders documented in lib/email.ts
+  followup: { days: number }; // phase 5: "Follow up" shows this many days after the last sent email with no reply
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   rules: { ...DEFAULT_RULES_INPUT, minScore: 1 },
   profile: { name: "", email: "", phone: "", portfolio: "", github: "", linkedin: "" },
   email: { subject: "", body: "" },
+  followup: { days: 7 },
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -28,6 +30,7 @@ export async function getSettings(): Promise<Settings> {
     rules: { ...DEFAULT_SETTINGS.rules, ...d.rules },
     profile: { ...DEFAULT_SETTINGS.profile, ...d.profile },
     email: { ...DEFAULT_SETTINGS.email, ...d.email },
+    followup: { ...DEFAULT_SETTINGS.followup, ...d.followup },
   };
 }
 

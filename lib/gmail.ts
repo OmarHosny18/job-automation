@@ -2,7 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { fetchJson } from "./util";
 
 // Docs: developers.google.com/identity/protocols/oauth2/web-server (auth + token endpoints),
-// developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send and users/getProfile.
+// developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send, users/getProfile and
+// users.threads/get (format=metadata is allowed with gmail.metadata; full/raw are not).
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -65,12 +66,44 @@ export async function profileEmail(accessToken: string): Promise<string> {
   return (await fetchJson<{ emailAddress: string }>(`${GMAIL}/profile`, { headers: auth(accessToken) })).emailAddress;
 }
 
-export async function sendRaw(accessToken: string, raw: string): Promise<{ id: string; threadId: string }> {
+// threadId sends a reply into an existing thread (the message also needs In-Reply-To/References and the same Subject).
+export async function sendRaw(accessToken: string, raw: string, threadId?: string): Promise<{ id: string; threadId: string }> {
   return fetchJson(`${GMAIL}/messages/send`, {
     method: "POST",
     headers: { ...auth(accessToken), "Content-Type": "application/json" },
-    body: JSON.stringify({ raw }),
+    body: JSON.stringify({ raw, threadId }),
   });
+}
+
+export type ThreadMessage = { labelIds?: string[]; internalDate?: string; payload?: { headers?: { name: string; value: string }[] } };
+
+// Headers and labels only (no bodies). Header values are untrusted.
+export async function getThread(accessToken: string, threadId: string): Promise<ThreadMessage[]> {
+  const q = new URLSearchParams([["format", "metadata"], ["metadataHeaders", "From"], ["metadataHeaders", "Message-ID"]]);
+  const t = await fetchJson<{ messages?: unknown }>(`${GMAIL}/threads/${encodeURIComponent(threadId)}?${q}`, { headers: auth(accessToken) });
+  return Array.isArray(t.messages) ? t.messages : [];
+}
+
+const header = (m: ThreadMessage, name: string) => m.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? "";
+const fromUser = (m: ThreadMessage) => m.labelIds?.some((l) => l === "SENT" || l === "DRAFT") ?? false;
+const BOUNCE = /\b(mailer-daemon|postmaster)@/i;
+
+// When the first reply arrived: the first message the user didn't send (SENT/DRAFT label), ignoring bounces.
+export function findReply(messages: ThreadMessage[]): Date | null {
+  const m = messages.find((x) => !fromUser(x) && !BOUNCE.test(header(x, "from")));
+  if (!m) return null;
+  const ms = Number(m.internalDate);
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms) : new Date();
+}
+
+// RFC 2822 reply headers from the thread's Message-IDs; malformed ids (untrusted) are dropped.
+export function replyHeaders(messages: ThreadMessage[]): { inReplyTo?: string; references?: string } {
+  const ids = messages
+    .filter((m) => !m.labelIds?.includes("DRAFT"))
+    .map((m) => header(m, "message-id").trim())
+    .filter((id) => /^<[\x21-\x3b\x3d\x3f-\x7e]+@[\x21-\x3b\x3d\x3f-\x7e]+>$/.test(id))
+    .slice(-10); // keeps the References line well under the 998-char limit
+  return ids.length ? { inReplyTo: ids.at(-1), references: ids.join(" ") } : {};
 }
 
 // Refresh token at rest: AES-256-GCM, stored as base64(iv | tag | ciphertext).

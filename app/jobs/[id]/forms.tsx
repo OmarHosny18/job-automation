@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { saveDraft, saveTemplate, sendDraft } from "./actions";
 import s from "./page.module.css";
 
-type Draft = { id: string; to: string; subject: string; body: string };
+type Draft = { id: string; kind: "apply" | "followup"; to: string; subject: string; body: string };
 type Props = { jobId: string; draft: Draft; blockers: string[]; cvName: string | null };
 
 export function DraftEditor({ jobId, draft, blockers, cvName }: Props) {
@@ -24,6 +24,7 @@ export function DraftEditor({ jobId, draft, blockers, cvName }: Props) {
       <form action={save} className={s.stack} aria-label="Edit the email">
         <input type="hidden" name="jobId" value={jobId} />
         <input type="hidden" name="draftId" value={draftId} />
+        <input type="hidden" name="kind" value={draft.kind} />
         <label>To<input name="to" type="email" value={values.to} onChange={edit("to")} maxLength={254} placeholder="hr@company.com" /></label>
         <label>Subject<input name="subject" value={values.subject} onChange={edit("subject")} maxLength={200} required dir="auto" /></label>
         <label>Message<textarea name="body" value={values.body} onChange={edit("body")} maxLength={10000} rows={16} required dir="auto" /></label>
@@ -42,7 +43,7 @@ export function DraftEditor({ jobId, draft, blockers, cvName }: Props) {
         <article className={s.mail} aria-label="Email preview">
           <dl className={s.mailMeta}>
             <dt>To</dt><dd>{values.to || <span className="muted">No recipient yet</span>}</dd>
-            <dt>Attached</dt><dd>{cvName ?? <span className="bad-text">No CV</span>}</dd>
+            <dt>Attached</dt><dd>{draft.kind === "followup" ? <span className="muted">Nothing (follow-up)</span> : cvName ?? <span className="bad-text">No CV</span>}</dd>
           </dl>
           <h3 dir="auto">{values.subject || <span className="muted">No subject</span>}</h3>
           <p dir="auto" className={s.mailBody}>{values.body}</p>
@@ -54,7 +55,7 @@ export function DraftEditor({ jobId, draft, blockers, cvName }: Props) {
             <dl>
               <dt>To</dt><dd>{review.to}</dd>
               <dt>Subject</dt><dd dir="auto">{review.subject}</dd>
-              <dt>CV attached</dt><dd>{cvName}</dd>
+              <dt>CV attached</dt><dd>{draft.kind === "followup" ? "No (reply in the same thread)" : cvName}</dd>
             </dl>
             <p className="hint">It is sent from your Gmail right away and can&apos;t be unsent.</p>
             <input type="hidden" name="draftId" value={draftId} />

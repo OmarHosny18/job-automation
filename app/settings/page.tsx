@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { DEFAULT_TEMPLATE } from "@/lib/email";
 import { getSettings } from "@/lib/settings";
 import { TemplateEditor } from "../jobs/[id]/forms";
-import { ProfileForm, RulesForm } from "./forms";
+import { FollowupForm, ProfileForm, RulesForm } from "./forms";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "Settings · Job Hunt" };
@@ -19,7 +19,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 export default async function SettingsPage({ searchParams }: Props) {
   await connection(); // read settings per request, never at build time
-  const [sp, { rules, profile, email }] = await Promise.all([searchParams, getSettings()]);
+  const [sp, { rules, profile, email, followup }] = await Promise.all([searchParams, getSettings()]);
   const section: Section = SECTIONS.find((s) => s.id === sp.section)?.id ?? "rules";
   const template = email.subject && email.body ? email : DEFAULT_TEMPLATE;
   const filled = Object.values(profile).filter(Boolean).length;
@@ -61,6 +61,7 @@ export default async function SettingsPage({ searchParams }: Props) {
               </p>
             </header>
             <TemplateEditor template={template} open />
+            <FollowupForm days={followup.days} />
           </section>
         ) : (
           <section className={styles.section} aria-labelledby="profile-h">

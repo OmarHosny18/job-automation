@@ -70,3 +70,8 @@ CREATE TABLE IF NOT EXISTS google_auth (
   refresh_token_enc text        NOT NULL,
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
+
+-- Phase 5: follow-ups (sent in the original Gmail thread) and reply detection per thread.
+ALTER TABLE emails ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'apply' CHECK (kind IN ('apply', 'followup'));
+ALTER TABLE emails ADD COLUMN IF NOT EXISTS checked_at timestamptz; -- last reply check of this thread
+ALTER TABLE emails ADD COLUMN IF NOT EXISTS replied_at timestamptz; -- first message in the thread not sent by the user

@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { evaluate, scoreJob } from "@/lib/match";
 import { parsePastedJob } from "@/lib/paste";
 import { currentRules, refreshAll, rescoreAll, toRow, type RunResult } from "@/lib/refresh";
+import { checkReplies } from "@/lib/replies";
 import { STATUSES, type Status } from "@/lib/status";
 
 export async function refresh(_prev: RunResult[] | null): Promise<RunResult[]> {
@@ -44,4 +45,12 @@ export async function rescore(_prev: string | null): Promise<string> {
   const count = await rescoreAll();
   revalidatePath("/");
   return `Re-scored ${count} saved jobs with your current rules.`;
+}
+
+export async function checkRepliesNow(_prev: string | null): Promise<string> {
+  const r = await checkReplies();
+  revalidatePath("/");
+  if (r.error && r.checked === 0) return r.error;
+  const found = r.replied ? `${r.replied} new ${r.replied === 1 ? "reply" : "replies"}, marked Replied.` : "No new replies.";
+  return r.checked === 0 ? "Nothing to check (all checked in the last 10 minutes)." : `Checked ${r.checked}. ${found}${r.error ? ` ${r.error}` : ""}`;
 }
