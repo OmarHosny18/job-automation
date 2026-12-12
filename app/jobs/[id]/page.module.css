@@ -1,0 +1,67 @@
+.page { display: grid; gap: 24px; max-width: 1180px; margin: 0 auto; padding: 24px 16px 96px; }
+@media (min-width: 1000px) { .page { padding: 32px 40px 120px; } }
+.stack { display: grid; gap: 12px; }
+
+/* ---------- Header ---------- */
+.head { display: grid; gap: 12px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.titleRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 16px; }
+.score { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--accent-soft); }
+.score :global(.num) { font-size: 22px; font-weight: 600; color: var(--accent); }
+.titleText { display: grid; gap: 4px; min-width: 0; }
+.titleText h1 { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; }
+.titleText p { font-size: 15px; }
+.headFoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: 14px; }
+@media (max-width: 640px) {
+  .titleRow { grid-template-columns: auto minmax(0, 1fr); }
+  .titleRow > :last-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Readiness strip ---------- */
+.ready { display: grid; gap: 12px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.ready[data-left="0"] { border-color: color-mix(in oklch, var(--accent) 45%, var(--line)); }
+.ready h2 { font-size: 14px; font-weight: 600; }
+.ready ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.ready li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.mark { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 600 12px/1 var(--mono); }
+.ready li[data-ok="true"] .mark { background: var(--accent-soft); color: var(--accent); }
+.ready li[data-ok="false"] .mark { background: var(--warn-soft); color: var(--warn); }
+.checkText { display: grid; gap: 2px; min-width: 0; word-break: break-word; }
+
+/* ---------- Compose: edit beside preview ---------- */
+.emailSec { display: grid; gap: 14px; }
+.secHead { display: grid; gap: 4px; }
+.secHead h2 { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.compose { display: grid; gap: 24px; align-items: start; }
+@media (min-width: 1000px) { .compose { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.previewCol { display: grid; gap: 12px; min-width: 0; }
+@media (min-width: 1000px) { .previewCol { position: sticky; top: 24px; } }
+.colLabel { font-size: 13px; font-weight: 500; }
+.mail { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+.mailMeta { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.mailMeta dt { color: var(--ink-2); }
+.mailMeta dd { margin: 0; word-break: break-word; }
+.mail h3 { font-size: 16px; font-weight: 600; }
+.mailBody { white-space: pre-wrap; font-size: 14px; line-height: 1.65; max-height: 60dvh; overflow: auto; }
+
+.confirm { display: grid; gap: 12px; padding: 16px; border: 2px solid var(--accent); border-radius: 12px; background: var(--accent-soft); animation: confirmIn 0.25s var(--ease); }
+.confirm h3 { font-size: 15px; font-weight: 600; }
+.confirm dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 14px; }
+.confirm dt { color: var(--ink-2); }
+.confirm dd { margin: 0; font-weight: 500; word-break: break-word; }
+@keyframes confirmIn { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ---------- History + description ---------- */
+.history { display: grid; gap: 10px; }
+.history h2 { font-size: 15px; font-weight: 600; }
+.history ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; font-size: 14px; }
+.history li + li { border-top: 1px solid var(--line); }
+
+.desc { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.desc summary { padding: 14px 18px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.desc p { padding: 0 18px 18px; white-space: pre-wrap; font-size: 14px; line-height: 1.65; max-width: 75ch; }
+
+/* Used by TemplateEditor (also shown in Settings). */
+.template { border-top: 1px solid var(--line); padding-top: 12px; }
+.template summary { width: fit-content; font-size: 14px; color: var(--ink-2); cursor: pointer; margin-bottom: 12px; }
+.template summary:hover { color: var(--ink); }

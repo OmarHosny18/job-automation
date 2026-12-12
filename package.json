@@ -1,0 +1,26 @@
+{
+  "name": "job-hunt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3001",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3001",
+    "typecheck": "tsc --noEmit",
+    "check": "tsx scripts/check.ts",
+    "db:schema": "docker compose exec -T db sh -c \"psql -U $POSTGRES_USER -d $POSTGRES_DB\" < db/schema.sql"
+  },
+  "dependencies": {
+    "next": "^16.5.1",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

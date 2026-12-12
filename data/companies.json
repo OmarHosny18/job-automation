@@ -1,0 +1,22 @@
+[
+  { "name": "Thndr", "board": "ashby", "id": "thndr", "why": "Egypt office" },
+  { "name": "Chatbase", "board": "ashby", "id": "chatbase", "why": "Egypt office" },
+  { "name": "Klivvr", "board": "lever", "id": "klivvr", "why": "Egypt office" },
+  { "name": "Bosta", "board": "lever", "id": "Bosta", "why": "Egypt office" },
+  { "name": "eConstruct", "board": "lever", "id": "econstruct", "why": "Egypt office" },
+  { "name": "GitLab", "board": "greenhouse", "id": "gitlab", "why": "remote-worldwide" },
+  { "name": "Canonical", "board": "greenhouse", "id": "canonical", "why": "remote-worldwide" },
+  { "name": "Wikimedia Foundation", "board": "greenhouse", "id": "wikimedia", "why": "remote-worldwide" },
+  { "name": "Mozilla", "board": "greenhouse", "id": "mozilla", "why": "remote-worldwide" },
+  { "name": "Grafana Labs", "board": "greenhouse", "id": "grafanalabs", "why": "remote-worldwide" },
+  { "name": "Tailscale", "board": "greenhouse", "id": "tailscale", "why": "remote-worldwide" },
+  { "name": "Bitwarden", "board": "greenhouse", "id": "bitwarden", "why": "remote-worldwide" },
+  { "name": "Twilio", "board": "greenhouse", "id": "twilio", "why": "remote-worldwide" },
+  { "name": "Consensys", "board": "greenhouse", "id": "consensys", "why": "remote-worldwide" },
+  { "name": "OKX", "board": "greenhouse", "id": "okx", "why": "remote-worldwide" },
+  { "name": "Datadog", "board": "greenhouse", "id": "datadog", "why": "remote-worldwide" },
+  { "name": "Supabase", "board": "ashby", "id": "supabase", "why": "remote-worldwide" },
+  { "name": "PostHog", "board": "ashby", "id": "posthog", "why": "remote-worldwide" },
+  { "name": "n8n", "board": "ashby", "id": "n8n", "why": "remote-worldwide" },
+  { "name": "ClickHouse", "board": "ashby", "id": "clickhouse", "why": "remote-worldwide" }
+]

@@ -1,0 +1,83 @@
+# Progress
+
+## 1. What we are building and why
+- **Goal:** help the user (2025 CS grad, junior backend/full-stack: Go, Node, Django, Postgres, React/Next.js, Docker, AWS; Cairo, Egypt) find and apply to matching jobs faster.
+- **Audience:** the user only. Runs locally (http://localhost:3001).
+- **Hard rules:** legal sources only (no scraping LinkedIn/Wuzzuf); nothing is emailed without the user approving that exact email; daily send cap; no AI.
+- **In scope:** fetch → filter/score → list → track status → email draft/approve/send → reply detection + follow-up reminders (phase 5).
+- **Out of scope:** auto-apply on job sites, AI scoring, multi-user, hosting (for now).
+
+## 1a. Decisions (all 2026-12-12)
+- Stack Next.js + Postgres · one codebase. Local only, Postgres in Docker, no auth. Plain SQL with postgres.js.
+- Email via Gmail API, user approves each send; scopes `gmail.send` + `gmail.metadata` (reply detection later). No AI: templates + keyword rules.
+- Sources: Remotive, Arbeitnow, JSearch, Greenhouse/Lever/Ashby company boards, manual paste. Starter company list researched by Claude, user prunes.
+- Matching on **job description**; title helps but doesn't decide: relevant title (software/backend/full-stack/frontend/web developer, application/IT/technical support) **+3**; clearly unrelated title (sales, designer, recruiter, legal, HR, marketing…) dropped only if 0 skills match.
+- Drop titles with senior/sr/lead/staff/principal/manager/director/head of/architect/intern (+ user's extra words from Settings).
+- Years: a range counts by its **top** and must be ≤ max (default 2): "0–2", "2+" kept; "1–3", "2–4" dropped. Several mentions → the **largest**, skipping lines marked plus/bonus/preferred/nice to have. Unstated → kept, −2.
+- Location: remote worldwide/EMEA/MENA/Egypt + Cairo onsite/hybrid; drop region-locked remote. Full-time + contract only (no part-time, no internships). English/Arabic; drop jobs requiring German/French/etc. No salary filter. Max age 30 days.
+- Score = +1 per skill, +3 relevant title, +3 junior wording, −2 years unstated. Default list min score 1.
+- JSearch: one title per run, rotating (software engineer → backend developer → full stack developer → frontend developer → application support engineer); no `job_requirements` filter for Cairo · live tests: OR queries return fewer jobs; the filter returns 0 for Egypt.
+- Pasted jobs are always saved (rules only warn). Re-score never deletes.
+- App port fixed at **3001** (3000 is used by another local app; OAuth redirect depends on it). Postgres host port **5433** (5432 used by another project's container).
+- Work split across parallel sessions with strict file ownership; email template editor shown in Settings (tab) and on each job page.
+
+## 2. Snapshot
+| Area | Status |
+|---|---|
+| Phase 1 fetch/filter/list | ✅ |
+| Phase 2 extra sources + paste | ✅ (JSearch untested live in-app: no key in `.env` yet) |
+| Phase 3 status + settings | ✅ |
+| Phase 4 Gmail draft/approve/send | 🟡 built + offline-tested; no real Google sign-in/send yet (needs user's Google client + `.env`) |
+| UI redesign | ✅ (job list, sources, how-it-works, settings tabs, job page) |
+| Phase 5 reply detection + follow-ups | ❌ |
+- Git: **not a repo** — nothing committed yet.
+- Checks (2026-12-12): `npm run check` ✅, `npx tsx scripts/check-phase2.ts` ✅, `npx tsx scripts/check-phase4.ts` ✅, `npx tsc --noEmit` ✅, `npx next build` ✅.
+- Run: `docker compose up -d` → `npm run dev` → http://localhost:3001.
+
+## 3. Feature status
+- **Fetch:** ✅ "Fetch new jobs" runs all sources in parallel with per-source daily limits; results + last run per source shown. Manual only (no scheduler).
+- **Remotive:** 🟡 per-category version (3 requests, 1 run/day) not yet run live — first run 2026-12-13.
+- **Arbeitnow:** ✅ works, but ~1% kept and those are low value (EU/German market).
+- **Company boards:** ✅ 20 boards (5 Egypt, 15 remote); ~2,371 jobs/fetch, ~14 kept — mostly mid/senior roles.
+- **JSearch:** 🟡 code + live playground tests done; in-app run needs `JSEARCH_API_KEY`.
+- **Paste a job:** ✅ tested in browser.
+- **Matching rules:** ✅ covered by `scripts/check.ts`; tunables editable in Settings.
+- **Status tracking:** ✅ status menu per job (saves on change), status filter (default hides rejected). Tested in browser.
+- **Settings:** ✅ rules (chips editor), profile, email template tabs; save + re-score tested in browser. Profile still empty.
+- **Email (phase 4):** 🟡 job page shows Gmail status/Connect, draft editor, confirm step, history; template rendering/MIME/encryption/cap tested offline only.
+- 🔍 Google "Testing" mode 7-day refresh-token expiry: not confirmed in docs (Reconnect button exists).
+- 🔍 Gmail JSON `raw` send size limit undocumented (5 MB CV ≈ 9 MB encoded; upload endpoint allows 35 MB).
+
+## 5. Next up
+1. **User:** fill `.env` (`JSEARCH_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENC_KEY`, `CV_PATH`), restart dev server; fill Settings → profile.
+2. **User:** Google Cloud project → enable Gmail API → consent screen External/Testing, self as test user, scopes `gmail.send` + `gmail.metadata` → OAuth client "Web application", redirect `http://localhost:3001/api/google/callback`. Then Connect Gmail on a job page and send a test email to own address.
+3. `git init` + first commit (branch per feature after that).
+4. Verify live: JSearch in-app fetch, Remotive per-category run, real Gmail send.
+5. Phase 5 (plan first): reply detection via `gmail.metadata` (`users.threads.get` with `format=metadata` on `emails.gmail_thread_id`) → mark job "replied"; follow-up reminder N days after "applied" with no reply.
+6. Cleanups (flagged, not done): move `pollBoards`/`toDate`/`isHttp` from `greenhouse.ts` to `lib/util.ts`; JSearch run without key still counts toward its daily limit; consider "vice president"/"VP" in title rule (user can add via Settings); prune `data/companies.json`; consider dropping Arbeitnow; add ESLint (not set up; Next 16 has no `next lint`); Next 16 auto-generates `AGENTS.md` (can disable in next.config).
+
+**Verified facts (2026-12-12):**
+- Remotive: `GET https://remotive.com/api/remote-jobs?category=<slug>`, no key; free API returns only ~12 jobs/request (12 total unfiltered); ≤4 requests/day advised, >2/min blocked; jobs delayed 24h; must link to Remotive URL + credit Remotive. Slugs used: software-development, information-technology, devops.
+- Arbeitnow: `GET https://www.arbeitnow.com/api/job-board-api`, no key, 300/page via `links.next`, mostly German jobs; commercial use needs a fee.
+- JSearch (OpenWeb Ninja on RapidAPI, Basic plan): `GET https://jsearch.p.rapidapi.com/search`, headers `X-RapidAPI-Key`, `X-RapidAPI-Host: jsearch.p.rapidapi.com`. **200 requests/month hard limit**, 1 page (≤10 jobs) = 1 request. Must set `country=eg` for Egypt. Egypt results often lack city/date/type. No email field. Quota after tests: 195/200 (resets ~2027-01-12).
+- Greenhouse `boards-api.greenhouse.io/v1/boards/{id}/jobs?content=true` (content double-encoded); Lever `api.lever.co/v0/postings/{site}?mode=json` (ids case-sensitive, EU host not added); Ashby `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true`.
+- Gmail: `gmail.send` sensitive; `gmail.metadata` restricted (fine for personal app with self as test user); `users.getProfile` needs `gmail.metadata`.
+
+## 6. Known issues / open questions
+- Real matches are few until JSearch runs: company boards are mostly senior; Remotive/Arbeitnow thin.
+- Most jobs have no apply email → "apply on posting + track status" is the main path; email only when an address is found or pasted.
+- Score bonuses aren't stored separately, so the UI labels a lone +3 as "relevant title or junior wording".
+
+## 7. How the user likes to work
+- Global prefs in `~/.claude/CLAUDE.md`. Wants each phase's sub-plan before it starts and decisions as multiple-choice rounds.
+- Wants parallel work as **separate sessions** (not background subagents), each with its own files.
+- Checks results critically (caught the 2–4 years job, missing Settings button) — verify against real data, not just tests.
+
+## 8. Environment
+- Windows 10, Node v22.19.0, Docker 29.5.3, git 2.43.0. Next 16.5.1, React 19.3, postgres.js 4.3, TypeScript 5.9 (TS 7 skipped for Next compatibility), tsx.
+- Env vars (names in `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, `JSEARCH_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENC_KEY`, `CV_PATH`, `DAILY_SEND_CAP`, `APP_URL`. `.env` exists with a generated DB password.
+- Another project's containers (`fproject-postgres-db-v2` on 5432, redis on 6379) auto-start with Docker — leave them.
+
+## 9. Session log
+- 2026-12-12 (parent + 3 side sessions: phase2-sources, ui-redesign, phase4-email) — Built phases 1–4 and the UI redesign; tightened rules from real data (manager titles, year ranges, title bonus, JSearch rotation). Everything verified by checks/build/browser except live JSearch and Gmail. No git repo, no commit. Stopped with user to-do: `.env` + Google setup + profile.
+- 2026-12-12 (earlier) — Gathered CV/portfolio, verified source + Gmail docs, agreed plan and matching rules, created memory system.

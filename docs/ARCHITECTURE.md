@@ -1,0 +1,80 @@
+# Architecture
+
+## Section index
+| Area | Section |
+|---|---|
+| Stack & layout | 1 |
+| Job contract | 2 |
+| Sources | 3 |
+| Matching / scoring | 4 |
+| Storage | 5 |
+| Settings | 6 |
+| UI & actions | 7 |
+| Email (Gmail) | 8 |
+| Testing | 9 |
+| Gotchas | 10 |
+
+## 1. Stack & layout
+- Next.js 16 App Router + TypeScript; server components query the DB directly; mutations are server actions (Next checks Origin → CSRF-safe). Pages that read settings call `await connection()` so they are never prerendered.
+- Postgres 17 in Docker (`docker-compose.yml`, host 127.0.0.1:5433), `postgres.js` tagged templates only (parameterized). Schema `db/schema.sql`, idempotent; applied on first container start, re-apply with `npm run db:schema` or `docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/schema.sql`.
+- Local only: dev/start bind 127.0.0.1:3001, no auth. Plain CSS (`app/globals.css` + CSS modules), Geist fonts via `next/font`. No UI or test libraries.
+
+## 2. Job contract (`lib/types.ts`)
+`Job { source, externalId, title, company, location, remote, url, description (plain text), postedAt: Date|null, salary?, jobType?, applyEmail? }`; `Source { name, fetch(): Promise<Job[]> }` (throw on source failure, skip+log bad records). Helpers in `lib/util.ts`: `fetchJson` (10 s timeout, throws on non-2xx with status+host only), `htmlToText` (strip tags, then decode entities; call twice for double-encoded HTML), `extractEmail`.
+
+## 3. Sources (`lib/sources/*.ts`, registry `index.ts`)
+| Source | maxRunsPerDay | Notes |
+|---|---|---|
+| remotive | 1 | 3 requests/run (categories software-development, information-technology, devops); ~12 jobs each; credit + link required |
+| arbeitnow | 24 | up to 3 pages × 300; mostly German → language filter |
+| jsearch | 3 | 2 requests/run (Cairo `country=eg`; remote `work_from_home=true` + `job_requirements`); title from `TITLES` rotated by hour (`queriesFor`); no key → returns [] |
+| greenhouse / lever / ashby | 6 each | one call per company in `data/companies.json`, 5 concurrent (`pollBoards` in greenhouse.ts), a failing company logs one line |
+Paste: `lib/paste.ts` `parsePastedJob(text, url?)` — ≤20k chars, http(s) URL only, title = first line, "Company:"/"Location:" lines, sha1 id.
+Limits are counted from `source_runs` rows in the last 24 h (`lib/refresh.ts`), including failed runs.
+
+## 4. Matching (`lib/match.ts`)
+`evaluate(job, { rules, now })` → `{keep:false, reason}` or `{keep:true, score, skills, years}`. Order:
+1. older than `maxAgeDays` → drop. 2. `SENIOR_TITLE` (senior|sr|lead|staff|principal|manager|director|head of|architect|intern) or user `titleExclusions` → drop. 3. `BAD_JOB_TYPE` (part-time, intern, student, executive…) → drop.
+4. `requiredYears`: regex "N years"/"N–M years"/Arabic سنوات near an experience word; range → top; several → max; lines with a plus/bonus/preferred/nice to have skipped; `> maxYears` → drop.
+5. Foreign language required (`LANG_REQUIRED`) or text mostly German/French (stopword counts) → drop.
+6. Not in Egypt (`EGYPT` regex on location+title): must be remote, location must be empty or worldwide/EMEA/MENA/Africa, no `REGION_LOCK` phrase.
+7. `scoreJob`: +1 per skill regex, +3 `RELEVANT_TITLE`, +3 `JUNIOR`, −2 years unstated. 8. `UNRELATED_TITLE` with 0 skills → drop.
+Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names (`SKILLS`) keep tuned regexes (e.g. Go, React, REST APIs), other names match as whole words (Unicode lookarounds, so "C#"/".NET" work). `DEFAULT_RULES_INPUT` = 23 skills, maxYears 2, maxAgeDays 30. `dedupeHash` = sha1(normalized company|title).
+
+## 5. Storage (`db/schema.sql`)
+- `jobs`: contract fields + `dedupe_hash` UNIQUE, UNIQUE(source, external_id), `score`, `skills text[]`, `years_required` (= top/largest years asked, null = unstated), `status` CHECK new|saved|applied|replied|rejected, `fetched_at`; index (status, score desc, fetched_at desc). Only kept jobs are stored (dropped jobs never saved).
+- `source_runs`: source, ran_at, ok, fetched, kept, error.
+- `settings`: single row id=1, `data jsonb` with sections `rules`, `profile`, `email`.
+- `emails`: job_id FK (ON DELETE CASCADE), to_email, subject, body, status draft|sent|failed, error, gmail ids, created_at, sent_at; partial index on sent_at where sent.
+- `google_auth`: single row: email, `refresh_token_enc` (AES-256-GCM, base64(iv|tag|ciphertext), key `TOKEN_ENC_KEY`).
+
+## 6. Settings (`lib/settings.ts`, `lib/settings-form.ts`)
+- `getSettings()` merges stored sections over `DEFAULT_SETTINGS`; `saveSettingsSection(key, value)` writes one section (`data || patch`) so phase 3 (rules/profile) and phase 4 (email) never overwrite each other.
+- Validation is pure (`parseRules`, `parseProfile`): skills 1–60 items ≤40 chars, deduped; maxYears 0–10, maxAgeDays 1–90, minScore −5–30; profile email/phone/https links checked.
+- `lib/refresh.ts` `currentRules()` compiles rules once per fetch; `rescoreAll()` updates score/skills/years of every job in one transaction (never deletes).
+
+## 7. UI & actions
+- `/` (`app/page.tsx`): left rail (brand, Settings link, Fetch button + per-source status, filters: search, source, min score [default from settings], status [default: not rejected]); tabs Jobs / Sources / How matching works (`?view=`). Job rows (`job-row.tsx`): score + meter, facts, `ScoreWhy`, skill chips, description, status menu (`job-status.tsx`, saves on change via `setStatus`), Draft/View email link, "via <source>" link.
+- `/settings` (`app/settings/`): tabs `?section=` rules (chips editor `chips-input.tsx`, submits comma list) · profile · email (TemplateEditor from `app/jobs/[id]/forms.tsx`).
+- `/jobs/[id]`: job detail, Gmail status/Connect/Reconnect, draft editor, confirm step, send history, template editor.
+- Server actions: `app/actions.ts` (refresh, addPastedJob, setStatus, rescore), `app/settings/actions.ts` (saveRules, saveProfile), `app/jobs/[id]/actions.ts` (saveTemplate, saveDraft, sendDraft).
+- Job text is untrusted: rendered as text with `dir="auto"`; hrefs pass `safeHref` (http/https only) with `rel="noopener noreferrer"`.
+
+## 8. Email (phase 4: `lib/email.ts`, `lib/gmail.ts`, `app/api/google/*`)
+- Connect: `/api/google/start?job=<id>` sets httpOnly SameSite=Lax state cookie → Google consent (`access_type=offline`, `prompt=consent`) → `/api/google/callback` checks state + both scopes granted, stores encrypted refresh token + Gmail address, redirects with `?gmail=connected|denied|state|scope|failed`.
+- Template placeholders `{{title}} {{company}} {{name}} {{email}} {{phone}} {{portfolio}} {{github}} {{linkedin}}`; body lines with an empty placeholder are dropped; subject never dropped. `DEFAULT_TEMPLATE` used when settings.email is empty.
+- Send (`sendDraft`, only from the confirm step): re-checks Gmail config, CV (`CV_PATH` .pdf ≤5 MB), recipient, lengths; transaction with `pg_advisory_xact_lock(4004)` + `SELECT … FOR UPDATE` on a `draft` row; 24 h cap (`DAILY_SEND_CAP`, default 10); `buildMime` multipart with CV, RFC 2047 subject, header CR/LF stripped; on success emails→sent and job→applied; on failure emails→failed with a safe message, never retried.
+
+## 9. Testing
+- `npm run check` (`scripts/check.ts`): years rule, title/type/age/location/region/language rules, title bonus + unrelated drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail, Remotive/Arbeitnow mappers.
+- `npx tsx scripts/check-phase2.ts`: Greenhouse/Lever/Ashby/JSearch mappers on inline samples, malformed skipped, paste parser.
+- `npx tsx scripts/check-phase4.ts`: template render, header injection, email validation, MIME round-trip, encryption round-trip + tamper, cap.
+- No network in checks. Plus `npx tsc --noEmit`, `npx next build`.
+
+## 10. Gotchas
+- Port 3001 and DB 5433 are fixed on purpose (see PROGRESS decisions).
+- `tsx` scripts that import `lib/db.ts` need `--env-file=.env`; checks avoid DB imports (pure modules only).
+- Only one `next build` at a time ("Another next build process is already running" when sessions overlap).
+- Remotive ToS: keep "via Remotive" link; don't resubmit jobs to third parties.
+- LinkedIn URLs can't be fetched (login wall) → paste text.
+- Next 16 rewrites `tsconfig.json` (jsx `react-jsx`, `.next/dev/types`) and generates `AGENTS.md`.
