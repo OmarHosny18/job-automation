@@ -21,15 +21,14 @@
 - Local only: dev/start bind 127.0.0.1:3001, no auth. Plain CSS (`app/globals.css` + CSS modules), Geist fonts via `next/font`. No UI or test libraries.
 
 ## 2. Job contract (`lib/types.ts`)
-`Job { source, externalId, title, company, location, remote, url, description (plain text), postedAt: Date|null, salary?, jobType?, applyEmail? }`; `Source { name, fetch(): Promise<Job[]> }` (throw on source failure, skip+log bad records). Helpers in `lib/util.ts`: `fetchJson` (10 s timeout, throws on non-2xx with status+host only), `htmlToText` (strip tags, then decode entities; call twice for double-encoded HTML), `extractEmail`.
+`Job { source, externalId, title, company, location, remote, url, description (plain text), postedAt: Date|null, salary?, jobType?, applyEmail? }`; `Source { name, fetch(): Promise<Job[]> }` (throw on source failure, skip+log bad records). Helpers in `lib/util.ts`: `fetchJson` (10 s timeout, throws on non-2xx with status+host only), `htmlToText` (strip tags, then decode entities; call twice for double-encoded HTML), `extractEmail`, `cleanJob` (HTML-decodes title/company/location; applied to every fetched job in `refresh.ts`).
 
 ## 3. Sources (`lib/sources/*.ts`, registry `index.ts`)
 | Source | maxRunsPerDay | Notes |
 |---|---|---|
-| remotive | 1 | 3 requests/run (categories software-development, information-technology, devops); ~12 jobs each; credit + link required |
-| arbeitnow | 24 | up to 3 pages × 300; mostly German → language filter |
-| jsearch | 3 | 2 requests/run (Cairo `country=eg`; remote `work_from_home=true` + `job_requirements`); title from `TITLES` rotated by hour (`queriesFor`); no key → returns [] |
-| greenhouse / lever / ashby | 6 each | one call per company in `data/companies.json`, 5 concurrent (`pollBoards` in greenhouse.ts), a failing company logs one line |
+| jsearch | 3 | `/search-v2`; 2 requests/run, both `country=eg`: `<title A> jobs in Cairo, Egypt` + `<title B> jobs in Egypt` (A/B = consecutive `TITLES`, rotated by hour in `queriesFor`); `date_posted=month`, `employment_types=FULLTIME,CONTRACTOR`; location fallback "Cairo, Egypt"/"Egypt"; no key → returns [] |
+| lever / ashby | 6 each | one call per company in `data/companies.json` (5 Egypt companies), 5 concurrent (`pollBoards` in greenhouse.ts), a failing company logs one line |
+Removed 2026-12-12 (Egypt-only): Remotive, Arbeitnow (files deleted), Greenhouse not registered (no Egypt company uses it; `greenhouse.ts` kept for `pollBoards`/`toDate`/`isHttp`).
 Paste: `lib/paste.ts` `parsePastedJob(text, url?)` — ≤20k chars, http(s) URL only, title = first line, "Company:"/"Location:" lines, sha1 id.
 Limits are counted from `source_runs` rows in the last 24 h (`lib/refresh.ts`), including failed runs.
 
@@ -38,8 +37,8 @@ Limits are counted from `source_runs` rows in the last 24 h (`lib/refresh.ts`), 
 1. older than `maxAgeDays` → drop. 2. `SENIOR_TITLE` (senior|sr|lead|staff|principal|manager|director|head of|architect|intern) or user `titleExclusions` → drop. 3. `BAD_JOB_TYPE` (part-time, intern, student, executive…) → drop.
 4. `requiredYears`: regex "N years"/"N–M years"/Arabic سنوات near an experience word; range → top; several → max; lines with a plus/bonus/preferred/nice to have skipped; `> maxYears` → drop.
 5. Foreign language required (`LANG_REQUIRED`) or text mostly German/French (stopword counts) → drop.
-6. Not in Egypt (`EGYPT` regex on location+title): must be remote, location must be empty or worldwide/EMEA/MENA/Africa, no `REGION_LOCK` phrase.
-7. `scoreJob`: +1 per skill regex, +3 `RELEVANT_TITLE`, +3 `JUNIOR`, −2 years unstated. 8. `UNRELATED_TITLE` with 0 skills → drop.
+6. `EGYPT` regex (Egypt, Cairo, Giza, Alexandria, New Capital, Smart Village, 6th of October, Maadi, Nasr City, Heliopolis + Arabic) must match location+title, else drop "not in Egypt" (worldwide remote dropped).
+7. `scoreJob`: +1 per skill regex, +3 `RELEVANT_TITLE`, +3 `JUNIOR`, −2 years unstated. 8. 0 skills and no `RELEVANT_TITLE` → drop.
 Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names (`SKILLS`) keep tuned regexes (e.g. Go, React, REST APIs), other names match as whole words (Unicode lookarounds, so "C#"/".NET" work). `DEFAULT_RULES_INPUT` = 23 skills, maxYears 2, maxAgeDays 30. `dedupeHash` = sha1(normalized company|title).
 
 ## 5. Storage (`db/schema.sql`)
@@ -73,7 +72,7 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Follow-up: once a job has a sent email, the job page drafts `kind=followup` (To = last recipient, `replySubject` = "Re: …", `FOLLOWUP_BODY`, no CV). `saveDraft` copies `gmail_thread_id` from the latest sent row (never from the form). `sendDraft` reads the thread → `replyHeaders` (Message-IDs validated `<…@…>`, last 10) → In-Reply-To/References → `messages.send` with `threadId`. Counts toward the daily cap; job status unchanged.
 
 ## 9. Testing
-- `npm run check` (`scripts/check.ts`): years rule, title/type/age/location/region/language rules, title bonus + unrelated drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail, Remotive/Arbeitnow mappers.
+- `npm run check` (`scripts/check.ts`): years rule, title/type/age rules, Egypt-only location, language, title bonus + 0-skill drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail/cleanJob.
 - `npx tsx scripts/check-phase2.ts`: Greenhouse/Lever/Ashby/JSearch mappers on inline samples, malformed skipped, paste parser.
 - `npx tsx scripts/check-phase4.ts`: template render, header injection, email validation, MIME round-trip, encryption round-trip + tamper, cap.
 - `npx tsx scripts/check-phase5.ts`: findReply (own/draft/bounce/reply), replyHeaders (order, drafts, injected ids dropped), replySubject, follow-up MIME headers, no attachment.
@@ -83,7 +82,7 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Port 3001 and DB 5433 are fixed on purpose (see PROGRESS decisions).
 - `tsx` scripts that import `lib/db.ts` need `--env-file=.env`; checks avoid DB imports (pure modules only).
 - Only one `next build` at a time ("Another next build process is already running" when sessions overlap).
-- Remotive ToS: keep "via Remotive" link; don't resubmit jobs to third parties.
+- JSearch: `/search` returns 404 since 2026-12-12 → `/search-v2`. "… via linkedin/wuzzuf" queries return 0 for Egypt. A run without a key still counts toward `maxRunsPerDay`.
 - LinkedIn URLs can't be fetched (login wall) → paste text.
 - Gmail connect only works at http://localhost:3001 (state cookie is per host; 127.0.0.1 fails with `?gmail=state`).
 - Google Cloud console: sign in with the Google account that owns the project (an organization account forces its organization). Test users only count after "Save" in the Audience side panel; "Access blocked … 403 access_denied" = account not in test users.
