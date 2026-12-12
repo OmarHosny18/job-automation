@@ -22,12 +22,16 @@ async function detailYears(url: string): Promise<number | null> {
   }
 }
 
-export const toRow = (job: Job, v: ReturnType<typeof scoreJob>) => ({
-  source: job.source, external_id: job.externalId, dedupe_hash: dedupeHash(job),
+// Columns shared by jobs and dropped_jobs.
+const jobColumns = (job: Job) => ({
+  source: job.source, external_id: job.externalId,
   title: job.title, company: job.company, location: job.location, remote: job.remote,
   url: job.url, description: job.description, posted_at: job.postedAt,
   salary: job.salary ?? null, job_type: job.jobType ?? null, apply_email: job.applyEmail ?? null,
-  score: v.score, skills: v.skills, years_required: v.years,
+});
+
+export const toRow = (job: Job, v: ReturnType<typeof scoreJob>) => ({
+  ...jobColumns(job), dedupe_hash: dedupeHash(job), score: v.score, skills: v.skills, years_required: v.years,
 });
 
 export const currentRules = async (): Promise<Rules> => compileRules((await getSettings()).rules);
@@ -43,6 +47,7 @@ async function runSource({ source, limit }: SourceEntry, rules: Rules): Promise<
   try {
     const jobs = (await source.fetch()).map(cleanJob);
     const rows: ReturnType<typeof toRow>[] = [];
+    const dropped: (ReturnType<typeof jobColumns> & { reason: string })[] = [];
     let detailsLeft = MAX_DETAIL_PAGES;
     for (const job of jobs) {
       let v = evaluate(job, { rules });
@@ -52,9 +57,20 @@ async function runSource({ source, limit }: SourceEntry, rules: Rules): Promise<
         if (years !== null) v = evaluate(job, { rules, years });
       }
       if (v.keep) rows.push(toRow(job, v));
+      else if (!dropped.some((d) => d.external_id === job.externalId)) dropped.push({ ...jobColumns(job), reason: v.reason });
     }
     for (let i = 0; i < rows.length; i += CHUNK) {
       await sql`INSERT INTO jobs ${sql(rows.slice(i, i + CHUNK))} ON CONFLICT DO NOTHING`;
+    }
+    // Dropped jobs are kept (forever) with their latest reason, for the Dropped tab.
+    for (let i = 0; i < dropped.length; i += CHUNK) {
+      await sql`INSERT INTO dropped_jobs ${sql(dropped.slice(i, i + CHUNK))}
+        ON CONFLICT (source, external_id) DO UPDATE SET reason = EXCLUDED.reason, description = EXCLUDED.description, last_seen = now()`;
+    }
+    // A job already in the list ("Keep anyway", or kept under earlier rules) never shows as dropped.
+    if (dropped.length) {
+      await sql`DELETE FROM dropped_jobs d USING jobs j
+        WHERE split_part(d.source, ':', 1) = ${source.name} AND j.source = d.source AND j.external_id = d.external_id`;
     }
     await sql`INSERT INTO source_runs (source, ok, fetched, kept) VALUES (${source.name}, true, ${jobs.length}, ${rows.length})`;
     return { source: source.name, status: "ok", fetched: jobs.length, kept: rows.length };

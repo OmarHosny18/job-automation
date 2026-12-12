@@ -5,6 +5,7 @@ import { STATUSES, STATUS_LABEL, type Status } from "@/lib/status";
 import { SOURCES } from "@/lib/sources";
 import { TITLES } from "@/lib/sources/jsearch";
 import { SOURCE_LABEL } from "./format";
+import { DroppedView } from "./dropped-view";
 import { HowItWorks } from "./how-it-works";
 import { JobRow, type JobRowData } from "./job-row";
 import { PasteForm } from "./paste-form";
@@ -24,7 +25,7 @@ const ABOUT: Record<string, string> = {
 
 type Run = { source: string; ran_at: Date; ok: boolean; fetched: number; kept: number; error: string | null };
 type RecentRun = { source: string; ran_at: Date };
-type View = "jobs" | "sources" | "rules";
+type View = "jobs" | "sources" | "rules" | "dropped";
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Home({ searchParams }: Props) {
@@ -36,7 +37,7 @@ export default async function Home({ searchParams }: Props) {
   const min = param("min") === "" ? defaultMin : Number.parseInt(param("min"), 10) || 0;
   // "" = everything except rejected; "all" = everything; "followup" = follow-up due; otherwise one status.
   const status = ["all", "followup", ...STATUSES].includes(param("status")) ? param("status") : "";
-  const view: View = param("view") === "sources" ? "sources" : param("view") === "rules" ? "rules" : "jobs";
+  const view: View = (["sources", "rules", "dropped"] as const).find((v) => v === param("view")) ?? "jobs";
   const page = Math.max(1, Number.parseInt(param("page"), 10) || 1);
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
@@ -50,7 +51,7 @@ export default async function Home({ searchParams }: Props) {
     ${q ? sql`AND (title ILIKE ${like} OR company ILIKE ${like} OR description ILIKE ${like})` : sql``}`;
 
   const windowDays = Math.max(1, ...SOURCES.map((e) => e.limit?.days ?? 1));
-  const [jobs, [{ total }], runs, recent, [{ checked }]] = await Promise.all([
+  const [jobs, [{ total }], runs, recent, [{ checked }], [{ droppedTotal }]] = await Promise.all([
     sql<JobRowData[]>`SELECT *, ${due} AS followup_due FROM jobs ${where}
       ORDER BY score DESC, coalesce(posted_at, fetched_at) DESC
       LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
@@ -60,6 +61,7 @@ export default async function Home({ searchParams }: Props) {
     sql<RecentRun[]>`SELECT source, ran_at FROM source_runs
       WHERE ran_at > now() - make_interval(days => ${windowDays}) ORDER BY ran_at`,
     sql<{ checked: Date | null }[]>`SELECT max(checked_at) AS checked FROM emails`,
+    sql<{ droppedTotal: number }[]>`SELECT count(*)::int AS "droppedTotal" FROM dropped_jobs`,
   ]);
 
   const sources: SourceInfo[] = SOURCES.map(({ source: { name }, limit }) => {
@@ -83,7 +85,7 @@ export default async function Home({ searchParams }: Props) {
   const tabHref = (v: View) => `/?${new URLSearchParams(v === "jobs" ? keep : { ...keep, view: v })}`;
   const filtered = q !== "" || source !== "" || min !== defaultMin || status !== "";
   const everFetched = runs.length > 0;
-  const tabs: [View, string, number?][] = [["jobs", "Jobs", total], ["sources", "Sources"], ["rules", "How matching works"]];
+  const tabs: [View, string, number?][] = [["jobs", "Jobs", total], ["dropped", "Dropped", droppedTotal], ["sources", "Sources"], ["rules", "How matching works"]];
 
   return (
     <div className="shell">
@@ -138,7 +140,8 @@ export default async function Home({ searchParams }: Props) {
           ))}
         </nav>
 
-        {view === "sources" ? <SourcesView sources={sources} />
+        {view === "dropped" ? <DroppedView q={q} source={source} reason={param("reason")} page={page} />
+          : view === "sources" ? <SourcesView sources={sources} />
           : view === "rules" ? <HowItWorks rules={settings.rules} />
           : (
           <div className="view">

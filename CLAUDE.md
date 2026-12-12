@@ -20,7 +20,7 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 
 ## Code map
 - `app/page.tsx` — job list: rail (Settings link, fetch + source status, filters), tabs Jobs/Sources/How matching works; `job-row.tsx`, `job-status.tsx`, `score-why.tsx`, `paste-form.tsx`, `how-it-works.tsx`, `sources-*.tsx`
-- `app/actions.ts` — refresh, addPastedJob, setStatus, rescore, checkRepliesNow
+- `app/actions.ts` — refresh, addPastedJob, setStatus, rescore, checkRepliesNow, keepDropped · `app/dropped-view.tsx` Dropped tab · `lib/dropped.ts` reason groups
 - `app/settings/` — tabs rules (chips editor) · profile · email template
 - `app/jobs/[id]/` — job detail, draft editor, confirm-before-send (template edited in Settings); `app/api/google/{start,callback}` — Gmail OAuth
 - `lib/types.ts` — shared `Job`/`Source` contract · `lib/util.ts` fetchJson/htmlToText/extractEmail/cleanJob

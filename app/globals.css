@@ -215,6 +215,13 @@ textarea { resize: vertical; }
 details::details-content { block-size: 0; overflow: clip; transition: block-size 0.25s var(--ease), content-visibility 0.25s allow-discrete; }
 details[open]::details-content { block-size: auto; }
 
+/* Dropped tab (app/dropped-view.tsx): no score column, reason filter chips. */
+.jobs.dropped .job { grid-template-columns: minmax(0, 1fr) auto; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; }
+.reason-chips a { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; color: var(--ink-2); text-decoration: none; }
+.reason-chips a:hover { color: var(--ink); border-color: var(--ink-2); }
+.reason-chips a[aria-current] { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
+.reason-chips .num { margin-left: 4px; }
 .via { font-size: 13px; white-space: nowrap; text-decoration: none; }
 .via:hover { text-decoration: underline; }
 

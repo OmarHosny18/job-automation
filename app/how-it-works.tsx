@@ -20,7 +20,7 @@ export function HowItWorks({ rules }: { rules: Settings["rules"] }) {
       <section className="how-card" aria-labelledby="how-drop">
         <h2 id="how-drop">A job is dropped when</h2>
         <ul className="rules">{dropped(rules).map((r) => <li key={r}>{r}</li>)}</ul>
-        <p className="hint">Dropped jobs are never saved. Jobs you add yourself skip these rules; you get a note saying which one they broke.</p>
+        <p className="hint">Dropped jobs are listed with their reason in the Dropped tab, where “Keep anyway” moves one to your list. Jobs you add yourself skip these rules; you get a note saying which one they broke.</p>
       </section>
       <section className="how-card" aria-labelledby="how-score">
         <h2 id="how-score">Every kept job gets a score</h2>

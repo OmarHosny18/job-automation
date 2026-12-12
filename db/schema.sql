@@ -75,3 +75,26 @@ CREATE TABLE IF NOT EXISTS google_auth (
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'apply' CHECK (kind IN ('apply', 'followup'));
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS checked_at timestamptz; -- last reply check of this thread
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS replied_at timestamptz; -- first message in the thread not sent by the user
+
+-- Jobs a rule dropped, with the reason (user decision 2026-12-13: kept forever, "Keep anyway" moves one to jobs).
+CREATE TABLE IF NOT EXISTS dropped_jobs (
+  id          bigserial   PRIMARY KEY,
+  source      text        NOT NULL,
+  external_id text        NOT NULL,
+  title       text        NOT NULL,
+  company     text        NOT NULL,
+  location    text        NOT NULL DEFAULT '',
+  remote      boolean     NOT NULL DEFAULT false,
+  url         text        NOT NULL,
+  description text        NOT NULL,
+  posted_at   timestamptz,
+  salary      text,
+  job_type    text,
+  apply_email text,
+  reason      text        NOT NULL,
+  first_seen  timestamptz NOT NULL DEFAULT now(),
+  last_seen   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (source, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS dropped_jobs_seen_idx ON dropped_jobs (last_seen DESC);

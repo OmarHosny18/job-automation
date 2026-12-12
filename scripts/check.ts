@@ -5,6 +5,7 @@ import { parseProfile, parseRules } from "../lib/settings-form";
 import type { Job } from "../lib/types";
 import { cleanJob, extractEmail, htmlToText } from "../lib/util";
 import { parseWuzzufYears, wuzzufJobUrl } from "../lib/wuzzuf";
+import { reasonGroup, reasonLabel } from "../lib/dropped";
 
 const now = new Date("2026-12-12T00:00:00Z");
 const job = (over: Partial<Job>): Job => ({
@@ -105,6 +106,16 @@ const yrs = (years: number | null) => { const v = evaluate(job({ description: "N
 assert.equal(yrs(10), "asks for 10 years"); // Peznet: Wuzzuf says 3 To 10 Years
 assert.equal(yrs(2), "keep 2");
 assert.equal(yrs(null), "keep null"); // no Wuzzuf value -> description decides
+
+// every drop reason from evaluate() has a group in the Dropped tab
+const reasons = [
+  reason(job({ description: "3-5 years of experience" })), reason(job({ title: "Senior Engineer" })),
+  reason(job({ title: "Product Designer", description: "Figma" })), reason(job({ location: "Berlin", remote: false })),
+  reason(job({ jobType: "part_time" })), reason(job({ description: "Fluent German (C1) required" })),
+  reason(job({ postedAt: new Date("2026-10-01") })), withRules(job({ title: "PHP Developer" })) as string,
+];
+assert.deepEqual(reasons.map((r) => reasonGroup(r)?.key), ["years", "title", "skills", "egypt", "type", "language", "age", "words"]);
+assert.equal(reasonLabel("asks for 4 years"), "Asks for 4 years");
 
 // dedupe across sources
 assert.equal(dedupeHash({ company: "ACME Inc.", title: "Backend Engineer" }), dedupeHash({ company: "acme inc", title: "backend  engineer" }));

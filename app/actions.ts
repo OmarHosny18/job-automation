@@ -41,6 +41,30 @@ export async function setStatus(form: FormData): Promise<void> {
   revalidatePath("/");
 }
 
+type DroppedRow = {
+  source: string; external_id: string; title: string; company: string; location: string; remote: boolean; url: string;
+  description: string; posted_at: Date | null; salary: string | null; job_type: string | null; apply_email: string | null;
+};
+
+// "Keep anyway": move a dropped job into the list, scored with the current rules.
+export async function keepDropped(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  if (!/^\d{1,18}$/.test(id)) return; // ignore tampered input
+  const [d] = await sql<DroppedRow[]>`SELECT * FROM dropped_jobs WHERE id = ${id}`;
+  if (!d) return;
+  const job = {
+    source: d.source, externalId: d.external_id, title: d.title, company: d.company, location: d.location, remote: d.remote,
+    url: d.url, description: d.description, postedAt: d.posted_at,
+    salary: d.salary ?? undefined, jobType: d.job_type ?? undefined, applyEmail: d.apply_email ?? undefined,
+  };
+  const rules = await currentRules();
+  await sql.begin(async (tx) => {
+    await tx`INSERT INTO jobs ${sql(toRow(job, scoreJob(job, rules)))} ON CONFLICT DO NOTHING`;
+    await tx`DELETE FROM dropped_jobs WHERE id = ${id}`;
+  });
+  revalidatePath("/");
+}
+
 export async function rescore(_prev: string | null): Promise<string> {
   const count = await rescoreAll();
   revalidatePath("/");
