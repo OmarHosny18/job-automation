@@ -16,14 +16,14 @@ const PAGE_SIZE = 25;
 const ABOUT: Record<string, string> = {
   remotive: "Remote-only job board. Its free API allows about 4 calls a day and each fetch uses 3, so once a day. Posts show up 24 h late.",
   arbeitnow: "European job board. Many posts are in German; those are dropped by the language rule.",
-  jsearch: `Google for Jobs in Egypt (Wuzzuf, LinkedIn Egypt, Tanqeeb…). Each fetch runs 2 searches, Cairo and all of Egypt, with different titles taking turns: ${TITLES.join(", ")}. It uses 2 of the free 200 requests a month.`,
+  jsearch: `Google for Jobs in Egypt (Wuzzuf, LinkedIn Egypt, Tanqeeb…). Each fetch runs 2 searches, Cairo and all of Egypt, with different titles taking turns: ${TITLES.join(", ")}. Each fetch uses 2 of the free 200 requests a month; fetch whenever you like until they run out.`,
   greenhouse: "Careers pages of the companies in data/companies.json that use Greenhouse.",
   lever: "Careers pages of the companies in data/companies.json that use Lever.",
   ashby: "Careers pages of the companies in data/companies.json that use Ashby.",
 };
 
 type Run = { source: string; ran_at: Date; ok: boolean; fetched: number; kept: number; error: string | null };
-type Usage = { source: string; used: number; first: Date };
+type RecentRun = { source: string; ran_at: Date };
 type View = "jobs" | "sources" | "rules";
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -49,26 +49,30 @@ export default async function Home({ searchParams }: Props) {
     ${status === "" ? sql`AND status <> 'rejected'` : status === "all" ? sql`` : status === "followup" ? sql`AND ${due}` : sql`AND status = ${status}`}
     ${q ? sql`AND (title ILIKE ${like} OR company ILIKE ${like} OR description ILIKE ${like})` : sql``}`;
 
-  const [jobs, [{ total }], runs, usage, [{ checked }]] = await Promise.all([
+  const windowDays = Math.max(1, ...SOURCES.map((e) => e.limit?.days ?? 1));
+  const [jobs, [{ total }], runs, recent, [{ checked }]] = await Promise.all([
     sql<JobRowData[]>`SELECT *, ${due} AS followup_due FROM jobs ${where}
       ORDER BY score DESC, coalesce(posted_at, fetched_at) DESC
       LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
     sql<{ total: number }[]>`SELECT count(*)::int AS total FROM jobs ${where}`,
     sql<Run[]>`SELECT DISTINCT ON (source) source, ran_at, ok, fetched, kept, error
       FROM source_runs ORDER BY source, ran_at DESC`,
-    sql<Usage[]>`SELECT source, count(*)::int AS used, min(ran_at) AS first
-      FROM source_runs WHERE ran_at > now() - interval '24 hours' GROUP BY source`,
+    sql<RecentRun[]>`SELECT source, ran_at FROM source_runs
+      WHERE ran_at > now() - make_interval(days => ${windowDays}) ORDER BY ran_at`,
     sql<{ checked: Date | null }[]>`SELECT max(checked_at) AS checked FROM emails`,
   ]);
 
-  const sources: SourceInfo[] = SOURCES.map(({ source: { name }, maxRunsPerDay }) => {
+  const sources: SourceInfo[] = SOURCES.map(({ source: { name }, limit }) => {
     const run = runs.find((r) => r.source === name);
-    const use = usage.find((u) => u.source === name);
+    const days = limit?.days ?? 1;
+    const perRun = limit?.requestsPerRun ?? 1;
+    const inWindow = recent.filter((r) => r.source === name && r.ran_at.getTime() > Date.now() - days * 86_400_000);
     return {
       name, label: SOURCE_LABEL[name] ?? name, about: ABOUT[name] ?? "",
-      limit: maxRunsPerDay ?? null, used: use?.used ?? 0,
+      limit: limit ? limit.runs * perRun : null, used: inWindow.length * perRun, days,
+      unit: limit?.requestsPerRun ? "requests" : "fetches",
       // The oldest run in the window is the one that drops out first.
-      freeAt: use ? new Date(use.first.getTime() + 86_400_000).toISOString() : null,
+      freeAt: inWindow[0] ? new Date(inWindow[0].ran_at.getTime() + days * 86_400_000).toISOString() : null,
       last: run ? { at: run.ran_at.toISOString(), ok: run.ok, fetched: run.fetched, kept: run.kept, error: run.error } : null,
     };
   });

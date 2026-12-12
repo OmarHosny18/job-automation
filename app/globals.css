@@ -89,8 +89,8 @@ textarea { resize: vertical; }
 .results { padding: 16px 16px 64px; min-width: 0; }
 .results > * { max-width: 1040px; }
 @media (min-width: 1000px) {
-  .shell { grid-template-columns: 290px minmax(0, 1fr); }
-  .rail { min-height: 100dvh; padding: 28px 22px; border-bottom: 0; border-right: 1px solid var(--line); }
+  .shell { grid-template-columns: 320px minmax(0, 1fr); }
+  .rail { min-height: 100dvh; padding: 28px 30px 28px 24px; border-bottom: 0; border-right: 1px solid var(--line); }
   .results { padding: 20px 40px 80px; }
 }
 /* Sticky only when the rail fits the window, so nothing gets cut off on short screens. */
@@ -107,8 +107,9 @@ textarea { resize: vertical; }
 .sources { list-style: none; margin: 0; padding: 0; display: grid; }
 .source { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 13px; }
 .source + .source { border-top: 1px solid var(--line); }
-.source-name { font-weight: 500; }
-.source-status { margin-left: auto; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; animation: flash 1.2s var(--ease); border-radius: 4px; padding: 0 4px; }
+.source-name { font-weight: 500; white-space: nowrap; }
+.source-usage { font-weight: 400; font-size: 11.5px; color: var(--ink-2); }
+.source-status { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; animation: flash 1.2s var(--ease); border-radius: 4px; padding: 0 4px; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); flex: none; }
 [data-state="ok"] .dot { background: var(--accent); }
 [data-state="bad"] .dot { background: var(--bad); }

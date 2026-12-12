@@ -2,11 +2,13 @@ import type { SourceInfo } from "./sources-panel";
 import { TimeAgo } from "./time-ago";
 
 const GROUPS = [
-  { title: "Job search", note: "Google for Jobs in Egypt: Wuzzuf, LinkedIn Egypt, Tanqeeb and more. Free API, so it has a daily cap.", names: ["jsearch"] },
+  { title: "Job search", note: "Google for Jobs in Egypt: Wuzzuf, LinkedIn Egypt, Tanqeeb and more. Free API: 200 requests a month, spend them when you like.", names: ["jsearch"] },
   { title: "Company career pages", note: "Companies with an office in Egypt, read straight from their hiring systems (data/companies.json).", names: ["greenhouse", "lever", "ashby"] },
 ];
 
-const limitText = (n: number | null) => (n === null ? "No limit" : n === 1 ? "1 fetch a day" : `Up to ${n} fetches a day`);
+const period = (days: number) => (days === 1 ? "a day" : `per ${days} days`);
+const limitText = (s: SourceInfo) =>
+  s.limit === null ? "No limit" : `Up to ${s.limit} ${s.limit === 1 ? s.unit.slice(0, -1) : s.unit} ${period(s.days)}`;
 
 export function SourcesView({ sources }: { sources: SourceInfo[] }) {
   return (
@@ -29,11 +31,11 @@ export function SourcesView({ sources }: { sources: SourceInfo[] }) {
                   </div>
                   <div className="src-cell">
                     <span className="cell-label">Limit</span>
-                    <span>{limitText(s.limit)}</span>
+                    <span>{limitText(s)}</span>
                     {s.limit !== null && (
                       <>
                         <span className="usage-bar" aria-hidden><span style={{ inlineSize: `${Math.min(100, (s.used / s.limit) * 100)}%` }} /></span>
-                        <span className="muted small"><span className="num">{s.used}</span> used in the last 24 h{limited && s.freeAt && <>, next one <TimeAgo iso={s.freeAt} /></>}</span>
+                        <span className="muted small"><span className="num">{s.used}</span> of <span className="num">{s.limit}</span> {s.unit} used in the last {s.days === 1 ? "24 h" : `${s.days} days`}{limited && s.freeAt && <>, next one <TimeAgo iso={s.freeAt} /></>}</span>
                       </>
                     )}
                   </div>

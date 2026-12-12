@@ -7,7 +7,7 @@ import { TimeAgo } from "./time-ago";
 
 export type SourceInfo = {
   name: string; label: string; about: string;
-  limit: number | null; used: number; freeAt: string | null;
+  limit: number | null; used: number; days: number; unit: "requests" | "fetches"; freeAt: string | null;
   last: { at: string; ok: boolean; fetched: number; kept: number; error: string | null } | null;
 };
 
@@ -41,7 +41,12 @@ function SourceItem({ s, pending, result }: { s: SourceInfo; pending: boolean; r
   return (
     <li className="source" data-state={state}>
       <span className="dot" aria-hidden />
-      <span className="source-name">{s.label}</span>
+      <span className="source-name">
+        {s.label}
+        {s.unit === "requests" && s.limit !== null && (
+          <span className="source-usage num" title={`API requests used in the last ${s.days} days`}> {s.used}/{s.limit}</span>
+        )}
+      </span>
       <span className="source-status" key={s.last?.at ?? "never"}>
         {state === "busy" ? "Fetching…"
           : state === "limit" ? <>Limit{s.freeAt && <>, free <TimeAgo iso={s.freeAt} /></>}</>

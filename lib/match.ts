@@ -15,22 +15,35 @@ const JUNIOR =/\b(junior|jr|entry[- ]level|freshers?|fresh grad(uate)?s?|new gra
 const WORD_NUM: Record<string, string> = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
 const YEARS_EN = /(\d{1,2})\s*\+?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b/g;
 const YEARS_AR = /(\d{1,2})\s*\+?\s*(?:-\s*(\d{1,2})\s*)?(?:سنوات|سنة|سنين)/g;
+// "several years of … experience" carries no number but means more than junior (user decision 2026-12-13).
+const VAGUE_YEARS = /\b(?:several|multiple|many|numerous|extensive)\s+years?\b/g;
+const VAGUE_YEARS_VALUE = 3;
 const EXPERIENCE_CTX = /experience|exp\b|background|professional|industry|خبرة/;
 const NICE_TO_HAVE = /\b(a plus|bonus|preferred|nice[- ]to[- ]have|advantage|ideally)\b/;
 
+// The sentence/bullet around a match. Some sources send the whole description as one line (no line breaks),
+// so periods, bullets and semicolons also end a segment; otherwise one "is a plus" hides every mention.
+const SEGMENT_BREAK = /[\n.•;]/;
+function segmentAround(t: string, start: number, length: number): string {
+  let a = start;
+  while (a > 0 && !SEGMENT_BREAK.test(t[a - 1])) a--;
+  let b = start + length;
+  while (b < t.length && !SEGMENT_BREAK.test(t[b])) b++;
+  return t.slice(a, b);
+}
+
 // Years a job asks for (user decisions 2026-12-12): a range counts by its TOP ("2–4 years" = 4),
 // a single number as-is ("2+ years" = 2); with several mentions the LARGEST counts, ignoring
-// mentions on a line marked nice-to-have. Only mentions near an experience word count.
+// mentions in a sentence/bullet marked nice-to-have. Only mentions near an experience word count. "Several/multiple/many
+// years" counts as 3.
 export function requiredYears(text: string): number | null {
   const t = text.toLowerCase().replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/g, (w) => WORD_NUM[w]);
   let max: number | null = null;
-  for (const re of [YEARS_EN, YEARS_AR]) {
+  for (const re of [YEARS_EN, YEARS_AR, VAGUE_YEARS]) {
     for (const m of t.matchAll(re)) {
-      const n = Number(m[2] ?? m[1]);
+      const n = re === VAGUE_YEARS ? VAGUE_YEARS_VALUE : Number(m[2] ?? m[1]);
       const ctx = t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 60);
-      const end = t.indexOf("\n", m.index);
-      const line = t.slice(t.lastIndexOf("\n", m.index) + 1, end === -1 ? undefined : end);
-      if (n <= 20 && EXPERIENCE_CTX.test(ctx) && !NICE_TO_HAVE.test(line)) max = Math.max(max ?? 0, n);
+      if (n <= 20 && EXPERIENCE_CTX.test(ctx) && !NICE_TO_HAVE.test(segmentAround(t, m.index, m[0].length))) max = Math.max(max ?? 0, n);
     }
   }
   return max;
@@ -111,14 +124,15 @@ export type Verdict =
   | { keep: false; reason: string }
   | { keep: true; score: number; skills: string[]; years: number | null };
 
-export function evaluate(job: Job, { rules = DEFAULT_RULES, now = new Date() }: { rules?: Rules; now?: Date } = {}): Verdict {
+// `years` overrides what the description says (e.g. Wuzzuf's "Experience Needed" field, lib/wuzzuf.ts).
+export function evaluate(job: Job, { rules = DEFAULT_RULES, now = new Date(), years: knownYears }: { rules?: Rules; now?: Date; years?: number | null } = {}): Verdict {
   const text = `${job.title}\n${job.description}`;
   if (job.postedAt && now.getTime() - job.postedAt.getTime() > rules.maxAgeDays * 86_400_000) return { keep: false, reason: `older than ${rules.maxAgeDays} days` };
   if (SENIOR_TITLE.test(job.title)) return { keep: false, reason: "senior/manager/intern title" };
   if (rules.titleExclusions?.test(job.title)) return { keep: false, reason: "title has an excluded word" };
   if (job.jobType && BAD_JOB_TYPE.test(job.jobType)) return { keep: false, reason: `job type: ${job.jobType}` };
 
-  const years = requiredYears(job.description);
+  const years = knownYears ?? requiredYears(job.description);
   if (years !== null && years > rules.maxYears) return { keep: false, reason: `asks for ${years} years` };
   if (LANG_REQUIRED.test(text) || writtenInForeignLanguage(job.description)) return { keep: false, reason: "foreign language required" };
 

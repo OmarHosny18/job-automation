@@ -1,7 +1,7 @@
 const TIMEOUT_MS = 10_000;
 
-export async function fetchJson<T = unknown>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+export async function fetchJson<T = unknown>(url: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
   return (await res.json()) as T;
 }

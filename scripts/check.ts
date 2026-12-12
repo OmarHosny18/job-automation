@@ -4,6 +4,7 @@ import { compileRules, DEFAULT_RULES_INPUT, dedupeHash, evaluate, requiredYears 
 import { parseProfile, parseRules } from "../lib/settings-form";
 import type { Job } from "../lib/types";
 import { cleanJob, extractEmail, htmlToText } from "../lib/util";
+import { parseWuzzufYears, wuzzufJobUrl } from "../lib/wuzzuf";
 
 const now = new Date("2026-12-12T00:00:00Z");
 const job = (over: Partial<Job>): Job => ({
@@ -21,6 +22,13 @@ assert.equal(requiredYears("خبرة 3 سنوات"), 3);
 assert.equal(requiredYears("Founded 15 years ago in Berlin"), null);
 assert.equal(requiredYears("1+ yrs experience in Python\n3+ yrs experience in DevOps"), 3); // largest mention
 assert.equal(requiredYears("0-1 years of experience\n3+ years of AWS experience is a plus"), 1); // nice-to-have skipped
+assert.equal(requiredYears("You have several years of hands-on L2 or L3 support or NOC experience."), 3); // vague = 3
+// one-line description (no line breaks): a "plus" sentence must not hide the real requirement
+assert.equal(requiredYears("Required Qualifications2–4 years of hands-on experience in Java.Familiarity with Docker and AWS is a plus.Good OOP."), 4);
+assert.equal(requiredYears("Must have 1 year of experience.3+ years of experience with Kubernetes is a plus."), 1);
+assert.equal(requiredYears("Multiple years of professional experience with Node.js"), 3);
+assert.equal(requiredYears("We have served clients for many years."), null); // no experience word nearby
+assert.equal(reason(job({ description: "You have several years of hands-on L2 support experience." })), "asks for 3 years");
 assert.equal(reason(job({ description: "3-5 years of experience in Node.js" })), "asks for 5 years");
 assert.equal(reason(job({ description: "2–4 years of hands-on experience in DevOps" })), "asks for 4 years");
 assert.equal(reason(job({ description: "1-3 years of experience in Node.js" })), "asks for 3 years");
@@ -83,6 +91,20 @@ assert.equal(parseRules(fd({ skills: "Go", maxYears: "11", maxAgeDays: "30", min
 assert.equal(parseProfile(fd({ email: "not-an-email" })).ok, false);
 assert.equal(parseProfile(fd({ github: "javascript:alert(1)" })).ok, false);
 assert.equal(parseProfile(fd({ name: "A", email: "a@b.co", phone: "+20 100 000 0000", github: "https://github.com/a" })).ok, true);
+
+// Wuzzuf job details (structured "Experience Needed")
+assert.equal(wuzzufJobUrl("https://wuzzuf.net/jobs/p/abc123-support-engineer-peznet-cairo-egypt?o=1&l=sp"), "https://wuzzuf.net/jobs/p/abc123-support-engineer-peznet-cairo-egypt");
+assert.equal(wuzzufJobUrl("https://eg.linkedin.com/jobs/view/123"), undefined);
+assert.equal(wuzzufJobUrl("https://wuzzuf.net.evil.com/jobs/p/x"), undefined);
+assert.equal(wuzzufJobUrl("javascript:alert(1)"), undefined);
+const page = (own: string) => `..."title":"Support Engineer",${own},"vacancies":1 ... related ..."workExperienceYears":{"min":0,"max":1}...`;
+assert.equal(parseWuzzufYears(page(`"workExperienceYears":{"min":3,"max":10}`)), 10); // first range = page's job, top counts
+assert.equal(parseWuzzufYears(page(`"workExperienceYears":{"min":1,"max":null}`)), 1); // no top -> minimum
+assert.equal(parseWuzzufYears("<html>no state</html>"), null);
+const yrs = (years: number | null) => { const v = evaluate(job({ description: "Node.js, no years mentioned" }), { now, years }); return v.keep ? `keep ${v.years}` : v.reason; };
+assert.equal(yrs(10), "asks for 10 years"); // Peznet: Wuzzuf says 3 To 10 Years
+assert.equal(yrs(2), "keep 2");
+assert.equal(yrs(null), "keep null"); // no Wuzzuf value -> description decides
 
 // dedupe across sources
 assert.equal(dedupeHash({ company: "ACME Inc.", title: "Backend Engineer" }), dedupeHash({ company: "acme inc", title: "backend  engineer" }));

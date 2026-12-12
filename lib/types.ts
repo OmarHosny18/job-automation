@@ -12,6 +12,7 @@ export type Job = {
   salary?: string;
   jobType?: string; // raw value from the source, e.g. "full_time", "FULLTIME", "Contract"
   applyEmail?: string; // only if the source gives one or it is found in the description
+  detailsUrl?: string; // a Wuzzuf job page with structured details (experience years), read by lib/wuzzuf.ts
 };
 
 export type Source = {

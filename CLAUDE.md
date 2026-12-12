@@ -27,6 +27,7 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 - `lib/match.ts` — filter + score; `compileRules()` turns settings into rules
 - `lib/refresh.ts` — runs sources in parallel with daily limits, saves kept jobs, `rescoreAll()`
 - `lib/settings.ts` (+ `settings-form.ts` pure validation) — single-row JSON settings, sections saved separately
+- `lib/wuzzuf.ts` — reads "Experience Needed" from Wuzzuf job pages for kept JSearch jobs (≤5/fetch)
 - `lib/sources/*.ts` — jsearch, lever, ashby (+ greenhouse.ts: shared `pollBoards`, not registered); `index.ts` registry + limits · `lib/paste.ts` pasted job → `Job`
 - `lib/email.ts` template/MIME/cap/CV/follow-up text · `lib/gmail.ts` OAuth, token encryption, send, thread read, findReply/replyHeaders · `lib/replies.ts` checkReplies · `lib/status.ts` statuses
 - `db/schema.sql` · `data/companies.json` (5 Egypt company boards) · `scripts/` assert-based checks
@@ -39,8 +40,8 @@ General working preferences: see global `~/.claude/CLAUDE.md` (plan first, optio
 - Conventional Commits; never commit/push unless asked.
 
 ## Gotchas
-- JSearch endpoint is `/search-v2` (`/search` 404s since 2026-12-12); free plan 200 requests/month, 2 per run, 3 runs/day.
-- Rate limits are enforced from `source_runs` rows in the last 24h (`lib/sources/index.ts` `maxRunsPerDay`).
+- JSearch endpoint is `/search-v2` (`/search` 404s since 2026-12-12); free plan 200 requests/month; a fetch = 2 searches × 2 pages = 4 requests (~40 jobs); app budget = 200 requests per rolling 30 days, shown as N/200; 30 s timeout (JSearch is slow).
+- Rate limits are enforced from `source_runs` rows in a rolling window (`lib/sources/index.ts` `limit: { runs, days, requestsPerRun }`); sources with `enabled()` false (no key) are skipped and not logged.
 - Most APIs give apply URLs, not emails → email only when found in description or pasted.
 - Gmail `gmail.metadata` is a *restricted* scope; fine as personal app with user as test user.
 - Nothing is ever emailed without the confirm-step click; sends are locked + capped in `sendDraft`.

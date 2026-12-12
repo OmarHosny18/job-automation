@@ -24,18 +24,19 @@
 `Job { source, externalId, title, company, location, remote, url, description (plain text), postedAt: Date|null, salary?, jobType?, applyEmail? }`; `Source { name, fetch(): Promise<Job[]> }` (throw on source failure, skip+log bad records). Helpers in `lib/util.ts`: `fetchJson` (10 s timeout, throws on non-2xx with status+host only), `htmlToText` (strip tags, then decode entities; call twice for double-encoded HTML), `extractEmail`, `cleanJob` (HTML-decodes title/company/location; applied to every fetched job in `refresh.ts`).
 
 ## 3. Sources (`lib/sources/*.ts`, registry `index.ts`)
-| Source | maxRunsPerDay | Notes |
+| Source | limit | Notes |
 |---|---|---|
-| jsearch | 3 | `/search-v2`; 2 requests/run, both `country=eg`: `<title A> jobs in Cairo, Egypt` + `<title B> jobs in Egypt` (A/B = consecutive `TITLES`, rotated by hour in `queriesFor`); `date_posted=month`, `employment_types=FULLTIME,CONTRACTOR`; location fallback "Cairo, Egypt"/"Egypt"; no key → returns [] |
-| lever / ashby | 6 each | one call per company in `data/companies.json` (5 Egypt companies), 5 concurrent (`pollBoards` in greenhouse.ts), a failing company logs one line |
+| jsearch | 50 runs / 30 days (4 requests each = 200, UI shows N/200) | skipped unless `JSEARCH_API_KEY` set; `/search-v2`; 2 searches × `num_pages=2` (`PAGES`) = 4 requests/run, 30 s timeout, `Promise.allSettled` (one failed search keeps the other's jobs), both `country=eg`: `<title A> jobs in Cairo, Egypt` + `<title B> jobs in Egypt` (A/B = consecutive `TITLES`, rotated by hour in `queriesFor`); `date_posted=month`, `employment_types=FULLTIME,CONTRACTOR`; location fallback "Cairo, Egypt"/"Egypt"; no key → returns [] |
+| lever / ashby | 6 runs / day each | one call per company in `data/companies.json` (5 Egypt companies), 5 concurrent (`pollBoards` in greenhouse.ts), a failing company logs one line |
 Removed 2026-12-12 (Egypt-only): Remotive, Arbeitnow (files deleted), Greenhouse not registered (no Egypt company uses it; `greenhouse.ts` kept for `pollBoards`/`toDate`/`isHttp`).
+Wuzzuf details: `lib/wuzzuf.ts` — `wuzzufJobUrl` (only `https://wuzzuf.net/jobs/p/…`, query stripped), `parseWuzzufYears` (first `"workExperienceYears":{"min":…,"max":…}` in the page = the page's own job; top else min), `wuzzufYears` (10 s, honest UA). JSearch sets `Job.detailsUrl` from `job_apply_link`/`apply_options`; `refresh.ts` reads ≤5 pages per fetch (1 s apart) for jobs that passed `evaluate`, then re-evaluates with `years` override. `rescoreAll` uses the description only (it would reset a Wuzzuf-derived `years_required`).
 Paste: `lib/paste.ts` `parsePastedJob(text, url?)` — ≤20k chars, http(s) URL only, title = first line, "Company:"/"Location:" lines, sha1 id.
-Limits are counted from `source_runs` rows in the last 24 h (`lib/refresh.ts`), including failed runs.
+Limits are counted from `source_runs` rows in each source's rolling window (`lib/refresh.ts`), including failed runs; `refreshAll` skips entries whose `enabled()` is false without logging a run.
 
 ## 4. Matching (`lib/match.ts`)
-`evaluate(job, { rules, now })` → `{keep:false, reason}` or `{keep:true, score, skills, years}`. Order:
+`evaluate(job, { rules, now, years? })` (`years` overrides the description, e.g. from Wuzzuf) → `{keep:false, reason}` or `{keep:true, score, skills, years}`. Order:
 1. older than `maxAgeDays` → drop. 2. `SENIOR_TITLE` (senior|sr|lead|staff|principal|manager|director|head of|architect|intern) or user `titleExclusions` → drop. 3. `BAD_JOB_TYPE` (part-time, intern, student, executive…) → drop.
-4. `requiredYears`: regex "N years"/"N–M years"/Arabic سنوات near an experience word; range → top; several → max; lines with a plus/bonus/preferred/nice to have skipped; `> maxYears` → drop.
+4. `requiredYears`: regex "N years"/"N–M years"/Arabic سنوات/"several|multiple|many|numerous|extensive years" (= 3) near an experience word; range → top; several → max; sentences/bullets (split on newline . • ;) marked plus/bonus/preferred/nice to have skipped — some sources send one-line descriptions; `> maxYears` → drop.
 5. Foreign language required (`LANG_REQUIRED`) or text mostly German/French (stopword counts) → drop.
 6. `EGYPT` regex (Egypt, Cairo, Giza, Alexandria, New Capital, Smart Village, 6th of October, Maadi, Nasr City, Heliopolis + Arabic) must match location+title, else drop "not in Egypt" (worldwide remote dropped).
 7. `scoreJob`: +1 per skill regex, +3 `RELEVANT_TITLE`, +3 `JUNIOR`, −2 years unstated. 8. 0 skills and no `RELEVANT_TITLE` → drop.
@@ -82,7 +83,7 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Port 3001 and DB 5433 are fixed on purpose (see PROGRESS decisions).
 - `tsx` scripts that import `lib/db.ts` need `--env-file=.env`; checks avoid DB imports (pure modules only).
 - Only one `next build` at a time ("Another next build process is already running" when sessions overlap).
-- JSearch: `/search` returns 404 since 2026-12-12 → `/search-v2`. "… via linkedin/wuzzuf" queries return 0 for Egypt. A run without a key still counts toward `maxRunsPerDay`.
+- JSearch: `/search` returns 404 since 2026-12-12 → `/search-v2`. "… via linkedin/wuzzuf" queries return 0 for Egypt. The app's 200/30-day count doesn't include requests made outside the app (playground/curl tests).
 - LinkedIn URLs can't be fetched (login wall) → paste text.
 - Gmail connect only works at http://localhost:3001 (state cookie is per host; 127.0.0.1 fails with `?gmail=state`).
 - Google Cloud console: sign in with the Google account that owns the project (an organization account forces its organization). Test users only count after "Save" in the Audience side panel; "Access blocked … 403 access_denied" = account not in test users.

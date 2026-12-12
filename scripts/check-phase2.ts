@@ -65,6 +65,8 @@ assert.equal(js?.location, "EG");
 assert.equal(js?.postedAt, null);
 assert.equal(js?.applyEmail, "hr@shrka.com");
 assert.equal(mapJsearchJob({ job_id: "j2", job_title: "X", employer_name: "Y", job_apply_link: "https://a.io" }, "Egypt")?.location, "Egypt");
+const withQuals = mapJsearchJob({ job_id: "j4", job_title: "X", employer_name: "Y", job_apply_link: "https://a.io", job_description: "Body", job_highlights: { Qualifications: ["3+ years of Go", 7] } }, "Egypt");
+assert.equal(withQuals?.description, "Body\n\nQualifications:\n• 3+ years of Go"); // non-strings ignored
 assert.equal(mapJsearchJob({ job_id: "j3", job_title: "X", employer_name: "Y" }, ""), null);
 
 const p = parsePastedJob("\n  Junior Backend Engineer\nCompany: Acme\nLocation: Cairo\nFully remote. Email careers@acme.io\n", "https://acme.io/j/1");
