@@ -75,8 +75,8 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Follow-up: once a job has a sent email, the job page drafts `kind=followup` (To = last recipient, `replySubject` = "Re: …", `FOLLOWUP_BODY`, no CV). `saveDraft` copies `gmail_thread_id` from the latest sent row (never from the form). `sendDraft` reads the thread → `replyHeaders` (Message-IDs validated `<…@…>`, last 10) → In-Reply-To/References → `messages.send` with `threadId`. Counts toward the daily cap; job status unchanged.
 
 ## 9. Testing
-- `npm run check` (`scripts/check.ts`): years rule, title/type/age rules, Egypt-only location, language, title bonus + 0-skill drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail/cleanJob.
-- `npx tsx scripts/check-phase2.ts`: Greenhouse/Lever/Ashby/JSearch mappers on inline samples, malformed skipped, paste parser.
+- `npm run check` (`scripts/check.ts`): years rule, title/type/age rules, Egypt-only location, language, title bonus + 0-skill drop, scores, custom rules from settings, settings validation, dedupe, htmlToText/extractEmail/cleanJob, "several years" and one-line descriptions, Wuzzuf link/years parsing + `years` override, every drop reason → `REASON_GROUPS`.
+- `npx tsx scripts/check-phase2.ts`: Greenhouse/Lever/Ashby/JSearch mappers on inline samples (incl. JSearch Qualifications text), malformed skipped, paste parser.
 - `npx tsx scripts/check-phase4.ts`: template render, header injection, email validation, MIME round-trip, encryption round-trip + tamper, cap.
 - `npx tsx scripts/check-phase5.ts`: findReply (own/draft/bounce/reply), replyHeaders (order, drafts, injected ids dropped), replySubject, follow-up MIME headers, no attachment.
 - No network in checks. Plus `npx tsc --noEmit`, `npx next build`.
