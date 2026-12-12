@@ -77,4 +77,7 @@ Tunables come from Settings via `compileRules(RulesInput)`: built-in skill names
 - Only one `next build` at a time ("Another next build process is already running" when sessions overlap).
 - Remotive ToS: keep "via Remotive" link; don't resubmit jobs to third parties.
 - LinkedIn URLs can't be fetched (login wall) → paste text.
+- Gmail connect only works at http://localhost:3001 (state cookie is per host; 127.0.0.1 fails with `?gmail=state`).
+- Google Cloud console: sign in with the Google account that owns the project (an organization account forces its organization). Test users only count after "Save" in the Audience side panel; "Access blocked … 403 access_denied" = account not in test users.
+- Next dev reloads `.env` changes without a restart.
 - Next 16 rewrites `tsconfig.json` (jsx `react-jsx`, `.next/dev/types`) and generates `AGENTS.md`.

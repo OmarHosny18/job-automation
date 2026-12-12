@@ -19,7 +19,8 @@
 - JSearch: one title per run, rotating (software engineer → backend developer → full stack developer → frontend developer → application support engineer); no `job_requirements` filter for Cairo · live tests: OR queries return fewer jobs; the filter returns 0 for Egypt.
 - Pasted jobs are always saved (rules only warn). Re-score never deletes.
 - App port fixed at **3001** (3000 is used by another local app; OAuth redirect depends on it). Postgres host port **5433** (5432 used by another project's container).
-- Work split across parallel sessions with strict file ownership; email template editor shown in Settings (tab) and on each job page.
+- Work split across parallel sessions with strict file ownership; email template editor lives in Settings (tab); job page links to it.
+- Gmail sender = user's **personal Gmail**. Google Cloud project `<project-id>` (no organization), consent screen External + **Testing** (never publish: restricted scope), user is the only test user.
 
 ## 2. Snapshot
 | Area | Status |
@@ -27,7 +28,7 @@
 | Phase 1 fetch/filter/list | ✅ |
 | Phase 2 extra sources + paste | ✅ (JSearch untested live in-app: no key in `.env` yet) |
 | Phase 3 status + settings | ✅ |
-| Phase 4 Gmail draft/approve/send | 🟡 built + offline-tested; no real Google sign-in/send yet (needs user's Google client + `.env`) |
+| Phase 4 Gmail draft/approve/send | ✅ live-verified 2026-12-12 (connect + real send with CV received) |
 | UI redesign | ✅ (job list, sources, how-it-works, settings tabs, job page) |
 | Phase 5 reply detection + follow-ups | ❌ |
 - Git: repo on `main`, initial commit `55280fc` (all phases 1–4 + UI). No remote, nothing pushed. Branch per feature from here.
@@ -44,15 +45,15 @@
 - **Matching rules:** ✅ covered by `scripts/check.ts`; tunables editable in Settings.
 - **Status tracking:** ✅ status menu per job (saves on change), status filter (default hides rejected). Tested in browser.
 - **Settings:** ✅ rules (chips editor), profile, email template tabs; save + re-score tested in browser. Profile still empty.
-- **Email (phase 4):** 🟡 job page shows Gmail status/Connect, draft editor, confirm step, history; template rendering/MIME/encryption/cap tested offline only.
+- **Email (phase 4):** ✅ Gmail connected (encrypted refresh token in `google_auth`); real send from job page with CV attachment received in inbox; emails rows get `gmail_message_id`/`gmail_thread_id`. Offline checks cover template/MIME/encryption/cap.
 - 🔍 Google "Testing" mode 7-day refresh-token expiry: not confirmed in docs (Reconnect button exists).
 - 🔍 Gmail JSON `raw` send size limit undocumented (5 MB CV ≈ 9 MB encoded; upload endpoint allows 35 MB).
 
 ## 5. Next up
-1. **User:** fill `.env` (`JSEARCH_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENC_KEY`, `CV_PATH`), restart dev server; fill Settings → profile.
-2. **User:** Google Cloud project → enable Gmail API → consent screen External/Testing, self as test user, scopes `gmail.send` + `gmail.metadata` → OAuth client "Web application", redirect `http://localhost:3001/api/google/callback`. Then Connect Gmail on a job page and send a test email to own address.
-3. Merge `chore/memory-update` into `main` (docs only).
-4. Verify live: JSearch in-app fetch, Remotive per-category run, real Gmail send.
+1. **User:** fill Settings → profile (still empty → emails lack name/links); add `JSEARCH_API_KEY` to `.env`.
+2. Verify live: JSearch in-app fetch, Remotive per-category run.
+3. Commit the phase-4 docs update (not committed yet; branch per feature).
+4. Optional (offered, not approved): warn in draft editor on likely address typos (`gmai.com`, `gmial.com`…).
 5. Phase 5 (plan first): reply detection via `gmail.metadata` (`users.threads.get` with `format=metadata` on `emails.gmail_thread_id`) → mark job "replied"; follow-up reminder N days after "applied" with no reply.
 6. Cleanups (flagged, not done): move `pollBoards`/`toDate`/`isHttp` from `greenhouse.ts` to `lib/util.ts`; JSearch run without key still counts toward its daily limit; consider "vice president"/"VP" in title rule (user can add via Settings); prune `data/companies.json`; consider dropping Arbeitnow; add ESLint (not set up; Next 16 has no `next lint`); Next 16 auto-generates `AGENTS.md` (can disable in next.config).
 
@@ -61,7 +62,7 @@
 - Arbeitnow: `GET https://www.arbeitnow.com/api/job-board-api`, no key, 300/page via `links.next`, mostly German jobs; commercial use needs a fee.
 - JSearch (OpenWeb Ninja on RapidAPI, Basic plan): `GET https://jsearch.p.rapidapi.com/search`, headers `X-RapidAPI-Key`, `X-RapidAPI-Host: jsearch.p.rapidapi.com`. **200 requests/month hard limit**, 1 page (≤10 jobs) = 1 request. Must set `country=eg` for Egypt. Egypt results often lack city/date/type. No email field. Quota after tests: 195/200 (resets ~2027-01-12).
 - Greenhouse `boards-api.greenhouse.io/v1/boards/{id}/jobs?content=true` (content double-encoded); Lever `api.lever.co/v0/postings/{site}?mode=json` (ids case-sensitive, EU host not added); Ashby `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true`.
-- Gmail: `gmail.send` sensitive; `gmail.metadata` restricted (fine for personal app with self as test user); `users.getProfile` needs `gmail.metadata`.
+- Gmail: `gmail.send` sensitive; `gmail.metadata` restricted (fine for personal app with self as test user); `users.getProfile` needs `gmail.metadata`. Live: consent → callback → token exchange → getProfile → `messages.send` with JSON `raw` all worked (47 KB CV).
 
 ## 6. Known issues / open questions
 - Real matches are few until JSearch runs: company boards are mostly senior; Remotive/Arbeitnow thin.
@@ -75,10 +76,12 @@
 
 ## 8. Environment
 - Windows 10, Node v22.19.0, Docker 29.5.3, git 2.43.0. Next 16.5.1, React 19.3, postgres.js 4.3, TypeScript 5.9 (TS 7 skipped for Next compatibility), tsx.
+- `.env`: Gmail block filled (client id/secret, generated `TOKEN_ENC_KEY`, `CV_PATH` → CV PDF on Desktop); `JSEARCH_API_KEY` still empty.
 - Env vars (names in `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, `JSEARCH_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENC_KEY`, `CV_PATH`, `DAILY_SEND_CAP`, `APP_URL`. `.env` exists with a generated DB password.
 - Another project's containers (`fproject-postgres-db-v2` on 5432, redis on 6379) auto-start with Docker — leave them.
 
 ## 9. Session log
+- 2026-12-12 (phase4-email session) — Finished phase 4 live: filled `.env` Gmail block, guided Google Cloud setup (project `<project-id>`, Gmail API, consent screen + scopes + test user, Web OAuth client), connected Gmail, real send received. No code changes; docs updated, not committed. Stop: phase 4 ✅; next profile + phase 5 plan.
 - 2026-12-12 — `git init` on `main`, initial commit `55280fc` (secrets/personal-data scan clean); close-step: all checks + build pass; memory docs refreshed on branch `chore/memory-update`. Next: user's `.env` + Google setup, then live tests and phase 5.
 - 2026-12-12 (parent + 3 side sessions: phase2-sources, ui-redesign, phase4-email) — Built phases 1–4 and the UI redesign; tightened rules from real data (manager titles, year ranges, title bonus, JSearch rotation). Everything verified by checks/build/browser except live JSearch and Gmail. Stopped with user to-do: `.env` + Google setup + profile.
 - 2026-12-12 (earlier) — Gathered CV/portfolio, verified source + Gmail docs, agreed plan and matching rules, created memory system.
