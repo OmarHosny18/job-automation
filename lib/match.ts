@@ -71,6 +71,9 @@ function writtenInForeignLanguage(text: string): boolean {
 
 // Egypt only (user decision 2026-12-12): onsite/hybrid in Egypt, or remote with an Egypt location.
 const EGYPT = /egypt|cairo|giza|alexandria|new capital|smart village|6th of october|maadi|nasr city|heliopolis|مصر|القاهرة|الجيزة|الإسكندرية/i;
+// JSearch often gives only the ISO country code ("EG") when the city is missing. Case-sensitive, location only,
+// so words like "e.g." or "eg" in a title can't match.
+const EGYPT_CODE = /(^|[^A-Za-z])EG([^A-Za-z]|$)/;
 
 export const SKILLS: [string, RegExp][] = [
   ["Go", /\bgolang\b|\bgo (?:developer|engineer|backend)\b|[(,/]\s*go\s*[),/]/i],
@@ -136,7 +139,7 @@ export function evaluate(job: Job, { rules = DEFAULT_RULES, now = new Date(), ye
   if (years !== null && years > rules.maxYears) return { keep: false, reason: `asks for ${years} years` };
   if (LANG_REQUIRED.test(text) || writtenInForeignLanguage(job.description)) return { keep: false, reason: "foreign language required" };
 
-  if (!EGYPT.test(`${job.location} ${job.title}`)) return { keep: false, reason: "not in Egypt" };
+  if (!EGYPT.test(`${job.location} ${job.title}`) && !EGYPT_CODE.test(job.location)) return { keep: false, reason: "not in Egypt" };
 
   const scored = scoreJob(job, rules, years);
   if (scored.skills.length === 0 && !RELEVANT_TITLE.test(job.title)) return { keep: false, reason: "no matching skills, not a dev/support title" };

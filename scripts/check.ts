@@ -54,6 +54,10 @@ assert.equal(reason(job({ remote: true, location: "Remote, Egypt" })), "keep");
 assert.equal(reason(job({ remote: false, location: "Giza" })), "keep");
 assert.equal(reason(job({ location: "Sofia, Bulgaria; Cairo Office" })), "keep");
 assert.equal(reason(job({ location: "القاهرة" })), "keep");
+assert.equal(reason(job({ location: "EG" })), "keep"); // JSearch country code only
+assert.equal(reason(job({ location: "Cairo, EG" })), "keep");
+assert.equal(reason(job({ location: "e.g. remote", remote: true })), "not in Egypt"); // not the country code
+assert.equal(reason(job({ location: "Regensburg, DE" })), "not in Egypt");
 assert.equal(reason(job({ description: "Fluent German (C1) required. Node.js" })), "foreign language required");
 
 // score: skills + junior bonus, unstated years penalty
