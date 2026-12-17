@@ -1,6 +1,6 @@
 # Job Hunt Automation
 
-A personal, local-only job-hunt tool. It fetches junior software jobs in Egypt from public job APIs, filters and scores them against your own rules, tracks every application, and sends application emails through your Gmail, but only after you approve each one.
+A personal, local-only job-hunt tool. It fetches jobs in Egypt from public job APIs, filters and scores them against your own rules, tracks every application, and sends application emails through your Gmail, but only after you approve each one.
 
 No AI and no scraping of sites that forbid it. Everything runs on your machine.
 
