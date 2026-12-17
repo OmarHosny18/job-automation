@@ -1,8 +1,12 @@
-# Job Automation
+# Job Hunt Automation
 
 A personal, local-only job-hunt tool. It fetches junior software jobs in Egypt from public job APIs, filters and scores them against your own rules, tracks every application, and sends application emails through your Gmail, but only after you approve each one.
 
 No AI and no scraping of sites that forbid it. Everything runs on your machine.
+
+| Job list | Job page | Dropped jobs |
+|---|---|---|
+| ![Job list: scored jobs with matched skills and status](docs/screenshots/jobs.png) | ![Job page: checks before sending and the email draft with preview](docs/screenshots/job-page.png) | ![Dropped tab: every dropped job with its reason](docs/screenshots/dropped.png) |
 
 ## Features
 
@@ -15,6 +19,7 @@ No AI and no scraping of sites that forbid it. Everything runs on your machine.
   - matches none of your skills
 - **Score and rank** the jobs that remain: +1 for each of your skills, a bonus for a relevant title or junior wording, a penalty when years aren't stated.
 - **Dropped tab**: see every dropped job and the reason, and use "Keep anyway" for near-misses.
+- **Rolling API budget**: each source has a cap over a moving time window. JSearch gets 200 requests per rolling 30 days (a fetch uses 4, about 40 jobs), with a live "N/200" counter. The company boards get 6 fetches a day.
 - **Track status** for each job: new, saved, applied, replied or rejected.
 - **Email applications through Gmail**: drafts come from your template, your CV is attached, and nothing is sent until you confirm it. There's a daily send limit.
 - **Replies and follow-ups**: detects replies in the Gmail thread and reminds you to follow up after a set number of days.
